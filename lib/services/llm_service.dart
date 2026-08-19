@@ -7,6 +7,7 @@ import '../config/model_config.dart';
 abstract class LLMService {
   Future<String> generateResponse(String input);
   Stream<String> generateStream(String prompt);
+  void cancel();
   bool get isAvailable;
   Future<void> initialize();
   void dispose();
@@ -21,6 +22,9 @@ class MockLLMService implements LLMService {
 
   @override
   void dispose() {}
+
+  @override
+  void cancel() {}
 
   @override
   Future<String> generateResponse(String input) async {
@@ -151,6 +155,11 @@ class RealLLMService implements LLMService {
       maxTokens: ModelConfig.maxTokensForTier(tier),
       temperature: ModelConfig.temperature,
     );
+  }
+
+  @override
+  void cancel() {
+    _llamafu?.cancelStream();
   }
 
   @override

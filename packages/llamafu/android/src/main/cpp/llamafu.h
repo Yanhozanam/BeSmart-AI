@@ -728,6 +728,12 @@ LlamafuError llamafu_read_stream_token(
     bool* out_completed
 );
 
+// Cancel an in-progress streaming generation and wait for worker to finish.
+LlamafuError llamafu_cancel_stream(Llamafu llamafu);
+
+// Check if a streaming generation is currently active.
+bool llamafu_is_streaming(Llamafu llamafu);
+
 LlamafuError llamafu_multimodal_complete(
     Llamafu llamafu,
     LlamafuMultimodalInferParams* params,

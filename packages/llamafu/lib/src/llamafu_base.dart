@@ -92,6 +92,22 @@ class Llamafu {
     params.ref.prompt = prompt.toNativeUtf8();
     params.ref.max_tokens = maxTokens;
     params.ref.temperature = temperature;
+    params.ref.top_k = 40;
+    params.ref.top_p = 0.95;
+    params.ref.min_p = 0.0;
+    params.ref.typical_p = 1.0;
+    params.ref.repeat_penalty = 1.1;
+    params.ref.repeat_last_n = 64;
+    params.ref.frequency_penalty = 0.0;
+    params.ref.presence_penalty = 0.0;
+    params.ref.penalize_nl = 1;
+    params.ref.ignore_eos = 0;
+    params.ref.mirostat = 0;
+    params.ref.mirostat_tau = 5.0;
+    params.ref.mirostat_eta = 0.1;
+    params.ref.seed = 0;
+    params.ref.grammar_str = nullptr;
+    params.ref.grammar_root = nullptr;
 
     final outResult = malloc<Pointer<Utf8>>();
     final result = _bind.llamafuComplete(_instance, params, outResult);
@@ -141,6 +157,22 @@ class Llamafu {
     params.ref.prompt = prompt.toNativeUtf8();
     params.ref.max_tokens = maxTokens;
     params.ref.temperature = temperature;
+    params.ref.top_k = 40;
+    params.ref.top_p = 0.95;
+    params.ref.min_p = 0.0;
+    params.ref.typical_p = 1.0;
+    params.ref.repeat_penalty = 1.1;
+    params.ref.repeat_last_n = 64;
+    params.ref.frequency_penalty = 0.0;
+    params.ref.presence_penalty = 0.0;
+    params.ref.penalize_nl = 1;
+    params.ref.ignore_eos = 0;
+    params.ref.mirostat = 0;
+    params.ref.mirostat_tau = 5.0;
+    params.ref.mirostat_eta = 0.1;
+    params.ref.seed = 0;
+    params.ref.grammar_str = nullptr;
+    params.ref.grammar_root = nullptr;
 
     try {
       final result = _bind.llamafuCompleteStream(
@@ -186,7 +218,18 @@ class Llamafu {
     }
   }
 
+  void cancelStream() {
+    _bind.llamafuCancelStream(_instance);
+  }
+
+  bool isStreaming() {
+    return _bind.llamafuIsStreaming(_instance);
+  }
+
   void close() {
+    if (isStreaming()) {
+      cancelStream();
+    }
     _bind.llamafuFree(_instance);
   }
 }

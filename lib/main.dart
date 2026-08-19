@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'l10n/app_localizations.dart';
+import 'config/model_config.dart';
 import 'providers/chat_provider.dart';
 import 'providers/model_provider.dart';
 import 'services/cache_manager.dart';
+import 'services/device_info.dart';
 import 'services/model_manager.dart';
 import 'services/storage_service.dart';
 import 'screens/chat_screen.dart';
@@ -23,7 +25,15 @@ void main() async {
 
   await DebugLogger().init();
 
-  await ModelManager().initialize();
+  // Respect the user's saved tier, but never load Standard on a 4 GB device.
+  var tier = storage.getModelTier();
+  if (tier == ModelTier.standard) {
+    final device = await DeviceInfo.detect();
+    if (device.recommendedModelTier == 'lite') {
+      tier = ModelTier.lite;
+    }
+  }
+  await ModelManager().initialize(tier: tier);
 
   runApp(const BeSmartAIApp());
 }

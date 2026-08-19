@@ -158,14 +158,32 @@ class ModelManager {
       final response = await request.close();
 
       if (response.statusCode == 200 || response.statusCode == 206) {
+        // Only append to a partial file when the server actually honored the
+        // Range request (206 + Content-Range). A 200 response sends the full
+        // body, so appending would corrupt the file.
+        final isResume = startByte > 0 &&
+            response.statusCode == 206 &&
+            response.headers.value('content-range') != null;
+
+        int effectiveStartByte = 0;
+        if (isResume) {
+          effectiveStartByte = startByte;
+        } else if (startByte > 0 && response.statusCode == 200) {
+          // Server ignored the Range header; restart the download from zero.
+          if (await partialFile.exists()) {
+            await partialFile.delete();
+          }
+          effectiveStartByte = 0;
+        }
+
         final headerLength = response.headers.value('content-length');
         final int totalBytes = headerLength != null
-            ? startByte + int.parse(headerLength)
+            ? effectiveStartByte + int.parse(headerLength)
             : ModelConfig.expectedSizeBytesForTier(tier);
-        int receivedBytes = startByte;
+        int receivedBytes = effectiveStartByte;
 
         final sink = partialFile.openWrite(
-          mode: startByte > 0 ? FileMode.append : FileMode.write,
+          mode: effectiveStartByte > 0 ? FileMode.append : FileMode.write,
         );
 
         try {
@@ -285,6 +303,10 @@ class ModelManager {
 
   Stream<String> generateStream(String prompt) {
     return _service.generateStream(prompt);
+  }
+
+  void cancelGeneration() {
+    _service.cancel();
   }
 
   Future<bool> reloadModel({ModelTier tier = ModelTier.standard}) async {

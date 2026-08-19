@@ -31,6 +31,52 @@ final class LlamafuInferParams extends Struct {
 
   @Float()
   external double temperature;
+
+  @Int32()
+  external int top_k;
+
+  @Float()
+  external double top_p;
+
+  @Float()
+  external double min_p;
+
+  @Float()
+  external double typical_p;
+
+  @Float()
+  external double repeat_penalty;
+
+  @Int32()
+  external int repeat_last_n;
+
+  @Float()
+  external double frequency_penalty;
+
+  @Float()
+  external double presence_penalty;
+
+  @Uint8()
+  external int penalize_nl;
+
+  @Uint8()
+  external int ignore_eos;
+
+  @Int32()
+  external int mirostat;
+
+  @Float()
+  external double mirostat_tau;
+
+  @Float()
+  external double mirostat_eta;
+
+  @Uint32()
+  external int seed;
+
+  external Pointer<Utf8> grammar_str;
+
+  external Pointer<Utf8> grammar_root;
 }
 
 // Callback used by the old streaming API (kept for ABI compatibility)
@@ -77,6 +123,14 @@ typedef LlamafuFreeStringDart = void Function(Pointer<Utf8>);
 typedef LlamafuFreeC = Void Function(Pointer<Void>);
 typedef LlamafuFreeDart = void Function(Pointer<Void>);
 
+// Cancel stream
+typedef LlamafuCancelStreamC = LlamafuError Function(Pointer<Void>);
+typedef LlamafuCancelStreamDart = int Function(Pointer<Void>);
+
+// Is streaming
+typedef LlamafuIsStreamingC = Bool Function(Pointer<Void>);
+typedef LlamafuIsStreamingDart = bool Function(Pointer<Void>);
+
 final class LlamafuBindings {
   final DynamicLibrary _lib;
 
@@ -88,6 +142,8 @@ final class LlamafuBindings {
   late final LlamafuReadStreamTokenDart _llamafuReadStreamToken;
   late final LlamafuFreeStringDart _llamafuFreeString;
   late final LlamafuFreeDart _llamafuFree;
+  late final LlamafuCancelStreamDart _llamafuCancelStream;
+  late final LlamafuIsStreamingDart _llamafuIsStreaming;
 
   static Future<LlamafuBindings> init() async {
     DynamicLibrary lib;
@@ -131,6 +187,14 @@ final class LlamafuBindings {
         .lookup<NativeFunction<LlamafuFreeC>>('llamafu_free')
         .asFunction<LlamafuFreeDart>();
 
+    b._llamafuCancelStream = lib
+        .lookup<NativeFunction<LlamafuCancelStreamC>>('llamafu_cancel_stream')
+        .asFunction<LlamafuCancelStreamDart>();
+
+    b._llamafuIsStreaming = lib
+        .lookup<NativeFunction<LlamafuIsStreamingC>>('llamafu_is_streaming')
+        .asFunction<LlamafuIsStreamingDart>();
+
     return b;
   }
 
@@ -159,4 +223,8 @@ final class LlamafuBindings {
   void llamafuFreeString(Pointer<Utf8> str) => _llamafuFreeString(str);
 
   void llamafuFree(Pointer<Void> instance) => _llamafuFree(instance);
+
+  int llamafuCancelStream(Pointer<Void> instance) => _llamafuCancelStream(instance);
+
+  bool llamafuIsStreaming(Pointer<Void> instance) => _llamafuIsStreaming(instance);
 }

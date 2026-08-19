@@ -65,6 +65,11 @@ struct Llamafu_s {
     // Image processing cache
     std::map<std::string, std::vector<float>> image_embeddings_cache;
 
+    // Streaming worker thread management
+    std::thread stream_worker;
+    std::atomic<bool> stream_cancel_requested{false};
+    std::atomic<bool> stream_active{false};
+
     Llamafu_s(llama_model* m, llama_context* c, bool mm)
         : model(m), ctx(c), is_multimodal(mm),
           lora_adapters(), samplers(),
@@ -73,7 +78,10 @@ struct Llamafu_s {
           stream_state(),
           clip_ctx_vision(nullptr), clip_ctx_audio(nullptr),
           vision_initialized(false),
-          image_embeddings_cache() {}
+          image_embeddings_cache(),
+          stream_worker(),
+          stream_cancel_requested(false),
+          stream_active(false) {}
 };
 
 static bool validate_string_param(const char* param, const char* param_name) {
@@ -96,6 +104,35 @@ static bool validate_float_param(float value, float min_val, float max_val) {
 
 // Forward declarations
 static LlamafuError initialize_clip_context(Llamafu llamafu, const char* mmproj_path);
+
+// Unpadded multi-token stop sequences. Tokenization can split markers across
+// pieces, so buffer a rolling tail and stop once any marker appears in it.
+// The tail is process-wide and reset at the start of every streaming run.
+static std::string g_stop_tail;
+
+static void stopStrReset() {
+    g_stop_tail.clear();
+}
+
+static bool stopStrMatch(const char* piece, int32_t n) {
+    static const char* kStopMarkers[] = {
+        "<end_of_turn>",
+        "<|im_end|>",
+        "<turn|>",
+        "<eos>",
+        "</s>",
+    };
+    g_stop_tail += std::string(piece, n > 0 ? n : 0);
+    if (g_stop_tail.size() > 64) {
+        g_stop_tail.erase(0, g_stop_tail.size() - 64);
+    }
+    for (const char* marker : kStopMarkers) {
+        if (g_stop_tail.find(marker) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
 
 // Helper to build a sampler chain from inference parameters
 static llama_sampler* build_sampler_chain(float temperature, int32_t top_k, float top_p,
@@ -1173,6 +1210,18 @@ void llamafu_free_embeddings(float* embeddings) {
 
 void llamafu_free(Llamafu llamafu) {
     if (llamafu) {
+        // Cancel any in-flight streaming generation and wait for the worker
+        // to finish before freeing the model/context it is using.
+        if (llamafu->stream_active.load()) {
+            llamafu->stream_cancel_requested.store(true);
+            if (llamafu->stream_worker.joinable()) {
+                llamafu->stream_worker.join();
+            }
+            llamafu->stream_active.store(false);
+        } else if (llamafu->stream_worker.joinable()) {
+            llamafu->stream_worker.join();
+        }
+
         // Free all loaded LoRA adapters
         for (auto& pair : llamafu->lora_adapters) {
             llama_adapter_lora_free(pair.second);
@@ -3772,6 +3821,11 @@ LlamafuError llamafu_complete_stream(
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
 
+    // Check if a stream is already active
+    if (llamafu->stream_active.load()) {
+        return LLAMAFU_ERROR_INVALID_PARAM;
+    }
+
     // Reset stream state
     {
         std::lock_guard<std::mutex> lock(llamafu->stream_state.mtx);
@@ -3786,8 +3840,12 @@ LlamafuError llamafu_complete_stream(
     LlamafuInferParams* params_copy = new LlamafuInferParams(*params);
     params_copy->prompt = strdup(params->prompt);
 
-    // Run generation on a background thread so the Dart UI thread stays responsive
-    std::thread worker([llamafu, params_copy]() {
+    llamafu->stream_cancel_requested.store(false);
+    llamafu->stream_active.store(true);
+
+    // Run generation on a background thread
+    llamafu->stream_worker = std::thread([llamafu, params_copy]() {
+        stopStrReset();
         const std::string prompt_str(params_copy->prompt);
 
         auto push_token = [llamafu](const std::string& token) {
@@ -3805,8 +3863,9 @@ LlamafuError llamafu_complete_stream(
             if (n_tokens < 0) {
                 llamafu->stream_state.error = true;
                 llamafu->stream_state.completed = true;
-                delete params_copy;
                 free((void*)params_copy->prompt);
+                delete params_copy;
+                llamafu->stream_active.store(false);
                 return;
             }
             tokens.resize(n_tokens);
@@ -3814,8 +3873,9 @@ LlamafuError llamafu_complete_stream(
             if (tokens.empty()) {
                 llamafu->stream_state.error = true;
                 llamafu->stream_state.completed = true;
-                delete params_copy;
                 free((void*)params_copy->prompt);
+                delete params_copy;
+                llamafu->stream_active.store(false);
                 return;
             }
 
@@ -3824,8 +3884,9 @@ LlamafuError llamafu_complete_stream(
             if (llama_decode(llamafu->ctx, llama_batch_get_one(tokens.data(), tokens.size())) != 0) {
                 llamafu->stream_state.error = true;
                 llamafu->stream_state.completed = true;
-                delete params_copy;
                 free((void*)params_copy->prompt);
+                delete params_copy;
+                llamafu->stream_active.store(false);
                 return;
             }
 
@@ -3839,8 +3900,9 @@ LlamafuError llamafu_complete_stream(
             if (!smpl) {
                 llamafu->stream_state.error = true;
                 llamafu->stream_state.completed = true;
-                delete params_copy;
                 free((void*)params_copy->prompt);
+                delete params_copy;
+                llamafu->stream_active.store(false);
                 return;
             }
 
@@ -3849,6 +3911,9 @@ LlamafuError llamafu_complete_stream(
             const int32_t n_ctx = llama_n_ctx(llamafu->ctx);
 
             for (int32_t i = 0; i < max_tokens; i++) {
+                if (llamafu->stream_cancel_requested.load()) {
+                    break;
+                }
                 if (llamafu->abort_callback && llamafu->abort_callback(llamafu->abort_callback_data)) {
                     break;
                 }
@@ -3865,6 +3930,12 @@ LlamafuError llamafu_complete_stream(
                     n = 0;
                 }
                 piece[n] = '\0';
+
+                // Detect model-specific end-of-turn markers so generation stops
+                // at a turn boundary instead of leaking into the next turn.
+                if (stopStrMatch(piece, n)) {
+                    break;
+                }
 
                 push_token(std::string(piece, n));
 
@@ -3887,11 +3958,10 @@ LlamafuError llamafu_complete_stream(
         }
 
         llamafu->stream_state.completed = true;
-        delete params_copy;
         free((void*)params_copy->prompt);
+        delete params_copy;
+        llamafu->stream_active.store(false);
     });
-
-    worker.detach();
 
     return LLAMAFU_SUCCESS;
 }
@@ -3921,6 +3991,31 @@ LlamafuError llamafu_read_stream_token(
     }
 
     return llamafu->stream_state.completed.load() ? LLAMAFU_ERROR_ABORTED : LLAMAFU_ERROR_UNKNOWN;
+}
+
+LlamafuError llamafu_cancel_stream(Llamafu llamafu) {
+    if (!llamafu) {
+        return LLAMAFU_ERROR_INVALID_PARAM;
+    }
+
+    if (!llamafu->stream_active.load()) {
+        return LLAMAFU_SUCCESS;
+    }
+
+    llamafu->stream_cancel_requested.store(true);
+
+    if (llamafu->stream_worker.joinable()) {
+        llamafu->stream_worker.join();
+    }
+
+    return LLAMAFU_SUCCESS;
+}
+
+bool llamafu_is_streaming(Llamafu llamafu) {
+    if (!llamafu) {
+        return false;
+    }
+    return llamafu->stream_active.load();
 }
 
 LlamafuError llamafu_complete_with_grammar_stream(

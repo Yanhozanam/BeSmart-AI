@@ -32,6 +32,7 @@ class DebugLogger {
   }
 
   void log(String tag, String message) {
+    if (kReleaseMode) return;
     final entry = '[${DateTime.now().toIso8601String()}] $tag: $message';
     debugPrint(entry);
     _entries.add(entry);
@@ -42,11 +43,15 @@ class DebugLogger {
   }
 
   void logPrompt(String prompt) {
-    log('PROMPT', prompt);
+    if (kReleaseMode) return;
+    final redacted = prompt.length > 500 ? prompt.substring(0, 500) : prompt;
+    log('PROMPT', redacted);
   }
 
   void logResponse(String response) {
-    log('RESPONSE', response);
+    if (kReleaseMode) return;
+    final redacted = response.length > 500 ? response.substring(0, 500) : response;
+    log('RESPONSE', redacted);
   }
 
   void logError(String error) {

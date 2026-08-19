@@ -121,16 +121,26 @@ class ChatProvider extends ChangeNotifier {
     if (isLite) {
       buffer.writeln('<|im_start|>system');
       buffer.writeln('${ModelConfig.systemPrompt}<|im_end|>');
+      for (final m in _recentHistory(history)) {
+        final role = m.isUser ? 'user' : 'assistant';
+        buffer.writeln('<|im_start|>$role');
+        buffer.writeln('${m.content}<|im_end|>');
+      }
       buffer.writeln('<|im_start|>user');
       buffer.writeln('$userMessage<|im_end|>');
       buffer.writeln('<|im_start|>assistant');
     } else {
       buffer.writeln('<bos>');
-      buffer.writeln('<|turn>system');
-      buffer.writeln('${ModelConfig.systemPrompt}<turn|>');
-      buffer.writeln('<|turn>user');
-      buffer.writeln('$userMessage<turn|>');
-      buffer.writeln('<|turn>model');
+      buffer.writeln('<start_of_turn>user');
+      buffer.writeln('${ModelConfig.systemPrompt}<end_of_turn>');
+      for (final m in _recentHistory(history)) {
+        final role = m.isUser ? 'user' : 'model';
+        buffer.writeln('<start_of_turn>$role');
+        buffer.writeln('${m.content}<end_of_turn>');
+      }
+      buffer.writeln('<start_of_turn>user');
+      buffer.writeln('$userMessage<end_of_turn>');
+      buffer.writeln('<start_of_turn>model');
     }
 
     final prompt = buffer.toString();
@@ -141,6 +151,26 @@ class ChatProvider extends ChangeNotifier {
     }
 
     return prompt;
+  }
+
+  /// Returns the recent non-streaming history, trimmed to fit the model context.
+  List<Message> _recentHistory(List<Message> history) {
+    final messages = history.where((m) => !m.isStreaming).toList();
+    if (messages.isEmpty) return const [];
+
+    final isLite = _modelManager.info.tier == ModelTier.lite;
+    final maxChars = isLite
+        ? ModelConfig.liteContextSize * 2
+        : ModelConfig.stdContextSize;
+    var budget = maxChars;
+
+    final recent = <Message>[];
+    for (final m in messages.reversed) {
+      budget -= m.content.length + 32;
+      if (budget < 0) break;
+      recent.add(m);
+    }
+    return recent.reversed.toList();
   }
 
   String _resolveResponse(String key) {
@@ -176,7 +206,11 @@ class ChatProvider extends ChangeNotifier {
     if (index < 0 || index >= _messages.length) return;
     if (!_messages[index].isUser) return;
 
+    final removed = _messages.sublist(index);
     _messages.removeRange(index, _messages.length);
+    for (final m in removed) {
+      await _storage.deleteMessage(m.id);
+    }
 
     final edited = Message(
       id: _nextId(),
@@ -236,7 +270,11 @@ class ChatProvider extends ChangeNotifier {
 
     final userMessage = _messages[lastUserIndex];
 
+    final removed = _messages.sublist(lastUserIndex + 1);
     _messages.removeRange(lastUserIndex + 1, _messages.length);
+    for (final m in removed) {
+      await _storage.deleteMessage(m.id);
+    }
 
     _state = ChatState.loading;
     notifyListeners();
@@ -350,6 +388,7 @@ class ChatProvider extends ChangeNotifier {
   void cancelGeneration() {
     _generationSubscription?.cancel();
     _generationSubscription = null;
+    _modelManager.cancelGeneration();
     _state = ChatState.idle;
     notifyListeners();
   }
