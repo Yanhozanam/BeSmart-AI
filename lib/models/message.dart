@@ -62,15 +62,17 @@ class MessageAdapter extends TypeAdapter<Message> {
       content: fields[1] as String,
       isUser: fields[2] as bool,
       timestamp: fields[3] as DateTime,
+      isStreaming: numFields > 4 ? (fields[4] as bool?) ?? false : false,
     );
   }
 
   @override
   void write(BinaryWriter writer, Message obj) {
-    writer.writeByte(4);
+    writer.writeByte(5);
     writer.write(obj.id);
     writer.write(obj.content);
     writer.write(obj.isUser);
     writer.write(obj.timestamp);
+    writer.write(obj.isStreaming);
   }
 }

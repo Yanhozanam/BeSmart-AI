@@ -70,9 +70,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   controller: _pageController,
                   onPageChanged: (page) => setState(() => _currentPage = page),
                   children: [
-                    _buildWhyOfflinePage(),
-                    _buildHowItWorksPage(),
-                    _buildChooseModelPage(),
+                    _scrollablePage(_buildWhyOfflinePage()),
+                    _scrollablePage(_buildHowItWorksPage()),
+                    _scrollablePage(_buildChooseModelPage()),
                   ],
                 ),
               ),
@@ -156,6 +156,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// Wraps a carousel page so short screens scroll instead of overflowing.
+  /// Content stays vertically centered when it fits.
+  Widget _scrollablePage(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: child,
+          ),
+        );
+      },
     );
   }
 

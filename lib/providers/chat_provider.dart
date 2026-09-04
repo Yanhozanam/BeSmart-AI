@@ -23,9 +23,20 @@ class ChatProvider extends ChangeNotifier {
   int _promptLogCount = 0;
   final int _maxPromptLogs = 3;
   StreamSubscription<String>? _generationSubscription;
+  String? _activeMessageId;
+  StringBuffer? _activeBuffer;
+  Completer<void>? _activeCompleter;
+  int _generationId = 0;
+  bool _userCancelled = false;
+  bool _disposed = false;
 
   List<Message> get messages => _messages;
   ChatState get state => _state;
+
+  /// True while a response is being generated, including the short window
+  /// before the stream subscription is created.
+  bool get isGenerating =>
+      _state == ChatState.loading || _activeMessageId != null;
 
   ChatProvider() {
     _loadMessages();
@@ -38,6 +49,7 @@ class ChatProvider extends ChangeNotifier {
 
   Future<void> sendMessage(String content) async {
     if (content.trim().isEmpty) return;
+    if (isGenerating) return;
 
     final input = content.trim();
 
@@ -78,25 +90,7 @@ class ChatProvider extends ChangeNotifier {
 
       await _streamResponse(prompt);
     } catch (e) {
-      debugPrint('[ChatProvider] Error: $e');
-      _state = ChatState.idle;
-      notifyListeners();
-      final lang = _storage.getLanguage();
-      String errMsg;
-      if (e is TimeoutException) {
-        errMsg = lang == 'fr'
-            ? "Cela prend plus de temps que prévu. Essayez une question plus courte."
-            : 'This is taking longer than expected. Try a shorter question.';
-      } else if (e is ArgumentError) {
-        errMsg = lang == 'fr'
-            ? "Erreur interne du modèle. Essayez une question différente."
-            : "Internal model error. Try a different question.";
-      } else {
-        errMsg = lang == 'fr'
-            ? "Désolé, quelque chose s'est mal passé. Veuillez réessayer."
-            : 'Sorry, something went wrong. Please try again.';
-      }
-      await _addResponse(errMsg);
+      await _handleGenerationError(e);
     }
   }
 
@@ -196,6 +190,11 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> clearChat() async {
+    // Cancelling first finalizes/drops the in-flight streaming message so the
+    // stream listener can never write into a cleared list.
+    if (isGenerating) {
+      cancelGeneration();
+    }
     _messages.clear();
     await _storage.clearMessages();
     notifyListeners();
@@ -205,6 +204,8 @@ class ChatProvider extends ChangeNotifier {
   Future<void> editMessage(int index, String newContent) async {
     if (index < 0 || index >= _messages.length) return;
     if (!_messages[index].isUser) return;
+    if (isGenerating) return;
+    if (newContent.trim().isEmpty) return;
 
     final removed = _messages.sublist(index);
     _messages.removeRange(index, _messages.length);
@@ -240,24 +241,29 @@ class ChatProvider extends ChangeNotifier {
       final prompt = _buildPrompt(newContent.trim(), _messages);
       await _streamResponse(prompt);
     } catch (e) {
-      debugPrint('[ChatProvider] Edit error: $e');
-      _state = ChatState.idle;
-      notifyListeners();
-      await _addResponse('Sorry, something went wrong. Please try again.');
+      await _handleGenerationError(e);
     }
   }
 
   /// Deletes a message at the given index
   Future<void> deleteMessage(int index) async {
     if (index < 0 || index >= _messages.length) return;
+    // An in-flight response may reference the conversation; cancel it first.
+    // Cancelling can mutate the list, so re-validate and remove by ID.
+    if (isGenerating) {
+      cancelGeneration();
+      if (index >= _messages.length) return;
+    }
     final msg = _messages[index];
     await _storage.deleteMessage(msg.id);
-    _messages.removeAt(index);
+    _messages.removeWhere((m) => m.id == msg.id);
     notifyListeners();
   }
 
   /// Regenerates the last AI response
   Future<void> regenerateLastResponse() async {
+    if (isGenerating) return;
+
     int lastUserIndex = -1;
     for (int i = _messages.length - 1; i >= 0; i--) {
       if (_messages[i].isUser) {
@@ -295,25 +301,7 @@ class ChatProvider extends ChangeNotifier {
 
       await _streamResponse(prompt);
     } catch (e) {
-      debugPrint('[ChatProvider] Regenerate error: $e');
-      _state = ChatState.idle;
-      notifyListeners();
-      final lang = _storage.getLanguage();
-      String errMsg;
-      if (e is TimeoutException) {
-        errMsg = lang == 'fr'
-            ? "Cela prend plus de temps que prévu. Essayez une question plus courte."
-            : 'This is taking longer than expected. Try a shorter question.';
-      } else if (e is ArgumentError) {
-        errMsg = lang == 'fr'
-            ? "Erreur interne du modèle. Essayez une question différente."
-            : "Internal model error. Try a different question.";
-      } else {
-        errMsg = lang == 'fr'
-            ? "Désolé, quelque chose s'est mal passé. Veuillez réessayer."
-            : 'Sorry, something went wrong. Please try again.';
-      }
-      await _addResponse(errMsg);
+      await _handleGenerationError(e);
     }
   }
 
@@ -333,9 +321,15 @@ class ChatProvider extends ChangeNotifier {
       isStreaming: true,
     );
     _messages.add(aiMsg);
+    final generationId = _generationId;
+    final buffer = StringBuffer();
+    _activeMessageId = aiMsg.id;
+    _activeBuffer = buffer;
+    _userCancelled = false;
+    final completer = Completer<void>();
+    _activeCompleter = completer;
     notifyListeners();
 
-    final buffer = StringBuffer();
     final stream = _modelManager.generateStream(prompt);
     final timeoutStream = stream.timeout(
       const Duration(seconds: 120),
@@ -345,16 +339,17 @@ class ChatProvider extends ChangeNotifier {
       },
     );
 
-    final completer = Completer<void>();
     _generationSubscription = timeoutStream.listen(
       (token) {
+        // Discard tokens from a superseded generation (e.g. after a cancel
+        // that allowed a new one to start) so stale output can never corrupt
+        // the active buffer or message list.
+        if (_generationId != generationId) return;
         buffer.write(token);
-        _messages[_messages.length - 1] = Message(
-          id: aiMsg.id,
+        final index = _messages.indexWhere((m) => m.id == aiMsg.id);
+        if (index == -1) return;
+        _messages[index] = _messages[index].copyWith(
           content: buffer.toString(),
-          isUser: false,
-          timestamp: DateTime.now(),
-          isStreaming: true,
         );
         notifyListeners();
       },
@@ -367,35 +362,111 @@ class ChatProvider extends ChangeNotifier {
       cancelOnError: false,
     );
 
-    await completer.future;
-    _generationSubscription = null;
+    try {
+      await completer.future;
+    } finally {
+      // Only clean up if this is still the active generation. A superseded
+      // generation's continuation must not cancel/null the shared fields now
+      // owned by a newer generation (e.g. a send issued right after a cancel).
+      if (_generationId == generationId) {
+        _generationSubscription?.cancel();
+        _generationSubscription = null;
+        _activeCompleter = null;
+      }
+    }
 
-    final fullResponse = buffer.toString();
-    final sanitized = sanitizeModelHistory(fullResponse);
-    _messages[_messages.length - 1] = Message(
-      id: aiMsg.id,
-      content: sanitized,
-      isUser: false,
-      timestamp: DateTime.now(),
-      isStreaming: false,
-    );
-    await _storage.addMessage(_messages.last);
+    if (_disposed) return;
+    if (_generationId == generationId) {
+      _finalizeStreamingMessage(persist: true);
+      _state = ChatState.idle;
+      notifyListeners();
+    }
+  }
+
+  /// Cancels the current generation, keeping any partial response as a
+  /// finished message so the student does not silently lose output.
+  void cancelGeneration() {
+    _userCancelled = true;
+    _generationId++;
+    _generationSubscription?.cancel();
+    _generationSubscription = null;
+    _modelManager.cancelGeneration();
+    _finalizeStreamingMessage(persist: true);
+    final completer = _activeCompleter;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
     _state = ChatState.idle;
     notifyListeners();
   }
 
-  /// Cancels the current generation
-  void cancelGeneration() {
-    _generationSubscription?.cancel();
-    _generationSubscription = null;
-    _modelManager.cancelGeneration();
+  /// Marks the in-flight streaming message as finished.
+  ///
+  /// Persists any partial content when [persist] is set; drops the placeholder
+  /// entirely when nothing usable was generated. Safe to call multiple times —
+  /// only the first call has an effect. Returns true when a message was
+  /// finalized.
+  bool _finalizeStreamingMessage({required bool persist}) {
+    final id = _activeMessageId;
+    final buffer = _activeBuffer;
+    _activeMessageId = null;
+    _activeBuffer = null;
+    if (id == null) return false;
+
+    final index = _messages.indexWhere((m) => m.id == id);
+    if (index == -1) return false;
+
+    final content = sanitizeModelHistory(buffer?.toString() ?? '');
+    if (content.isEmpty) {
+      // Nothing useful was generated; remove the placeholder.
+      _messages.removeAt(index);
+      if (!_disposed) notifyListeners();
+      return false;
+    }
+
+    final msg = _messages[index].copyWith(content: content, isStreaming: false);
+    _messages[index] = msg;
+    if (persist && !_disposed) {
+      _storage.addMessage(msg);
+    }
+    if (!_disposed) notifyListeners();
+    return true;
+  }
+
+  /// Shared handling for generation failures: keeps any partial output,
+  /// resets state, and adds a human-readable error response.
+  Future<void> _handleGenerationError(Object e) async {
+    if (_userCancelled) return;
+    debugPrint('[ChatProvider] Generation error: $e');
     _state = ChatState.idle;
+    _finalizeStreamingMessage(persist: true);
     notifyListeners();
+    final lang = _storage.getLanguage();
+    String errMsg;
+    if (e is TimeoutException) {
+      errMsg = lang == 'fr'
+          ? 'Cela prend plus de temps que prévu. Essayez une question plus courte.'
+          : 'This is taking longer than expected. Try a shorter question.';
+    } else if (e is ArgumentError) {
+      errMsg = lang == 'fr'
+          ? 'Erreur interne du modèle. Essayez une question différente.'
+          : 'Internal model error. Try a different question.';
+    } else {
+      errMsg = lang == 'fr'
+          ? "Désolé, quelque chose s'est mal passé. Veuillez réessayer."
+          : 'Sorry, something went wrong. Please try again.';
+    }
+    await _addResponse(errMsg);
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _generationSubscription?.cancel();
+    final completer = _activeCompleter;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
     super.dispose();
   }
 }

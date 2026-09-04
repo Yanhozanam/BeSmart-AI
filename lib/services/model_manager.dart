@@ -189,8 +189,7 @@ class ModelManager {
         try {
           await for (final chunk in response) {
             if (_downloadCanceled) {
-              await sink.close();
-              return;
+              break;
             }
             sink.add(chunk);
             receivedBytes += chunk.length;
@@ -205,6 +204,17 @@ class ModelManager {
           }
         } finally {
           await sink.close();
+        }
+
+        if (_downloadCanceled) {
+          // Always publish the cancelled state, otherwise listeners stay on
+          // 'downloading' until the app restarts.
+          _updateStatus(ModelInfo(
+            status: ModelStatus.unavailable,
+            displayName: ModelConfig.modelNameForTier(tier),
+            tier: tier,
+          ));
+          return;
         }
 
         if (!_downloadCanceled) {
@@ -238,8 +248,16 @@ class ModelManager {
     }
   }
 
-  void cancelDownload() {
+  Future<void> cancelDownload() async {
     _downloadCanceled = true;
+    try {
+      final partial = File(_partialModelPath);
+      if (await partial.exists()) {
+        await partial.delete();
+      }
+    } catch (_) {
+      // Best-effort cleanup; non-critical.
+    }
   }
 
   Future<void> _loadModel({ModelTier tier = ModelTier.standard, int? contextSize}) async {
@@ -379,10 +397,5 @@ class ModelManager {
     if (!_statusController.isClosed) {
       _statusController.add(info);
     }
-  }
-
-  void dispose() {
-    _service.dispose();
-    _statusController.close();
   }
 }

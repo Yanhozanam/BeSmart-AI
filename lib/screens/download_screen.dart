@@ -127,7 +127,9 @@ class _DownloadScreenState extends State<DownloadScreen> {
         },
         tier: _currentTier,
       );
-      if (mounted) {
+      // Navigate only when the model is actually ready; a cancelled or failed
+      // download must leave the student on this screen with a Retry action.
+      if (mounted && ModelManager().isReady) {
         _navigateToChat();
       }
     } catch (e) {
@@ -155,8 +157,11 @@ class _DownloadScreenState extends State<DownloadScreen> {
     });
   }
 
+  bool _navigated = false;
+
   void _navigateToChat() {
-    if (!mounted) return;
+    if (!mounted || _navigated) return;
+    _navigated = true;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const ChatScreen()),
     );

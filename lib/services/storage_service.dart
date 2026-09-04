@@ -15,8 +15,11 @@ class StorageService {
   StorageService._internal();
 
   String _appDirPath = '';
+  bool _initialized = false;
 
   Future<void> init() async {
+    // Idempotent: re-registering the adapter or re-opening boxes throws.
+    if (_initialized) return;
     final dir = await getApplicationDocumentsDirectory();
     _appDirPath = dir.path;
     await Hive.initFlutter(_appDirPath);
@@ -25,6 +28,7 @@ class StorageService {
 
     _messagesBox = await Hive.openBox<Message>(_messagesBoxName);
     _settingsBox = await Hive.openBox(_settingsBoxName);
+    _initialized = true;
   }
 
   List<Message> getMessages() {

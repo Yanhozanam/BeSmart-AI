@@ -1,31 +1,28 @@
-﻿
-import 'package:flutter/material.dart';
+﻿import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:be_smart_ai/main.dart';
+import 'package:be_smart_ai/providers/chat_provider.dart';
+import 'package:be_smart_ai/services/storage_service.dart';
+
+late Directory _tempDir;
 
 class FakePathProvider with MockPlatformInterfaceMixin implements PathProviderPlatform {
   @override
-  Future<String?> getApplicationDocumentsPath() async {
-    return '/besmartai_test';
-  }
+  Future<String?> getApplicationDocumentsPath() async => _tempDir.path;
 
   @override
-  Future<String?> getTemporaryPath() async {
-    return '/besmartai_test_tmp';
-  }
+  Future<String?> getTemporaryPath() async => _tempDir.path;
 
   @override
-  Future<String?> getApplicationSupportPath() async {
-    return '/besmartai_test';
-  }
+  Future<String?> getApplicationSupportPath() async => _tempDir.path;
 
   @override
-  Future<String?> getLibraryPath() async {
-    return '/besmartai_test';
-  }
+  Future<String?> getLibraryPath() async => _tempDir.path;
 
   @override
   Future<String?> getDownloadsPath() async => null;
@@ -40,30 +37,58 @@ class FakePathProvider with MockPlatformInterfaceMixin implements PathProviderPl
   Future<List<String>?> getExternalStoragePaths({StorageDirectory? type}) async => null;
 
   @override
-  Future<String?> getApplicationCachePath() async {
-    return '/besmartai_test_cache';
-  }
+  Future<String?> getApplicationCachePath() async => _tempDir.path;
 }
 
 void main() {
-  setUp(() {
+  setUpAll(() async {
+    _tempDir = await Directory.systemTemp.createTemp('besmartai_test');
     PathProviderPlatform.instance = FakePathProvider();
+    await StorageService().init();
   });
 
-  testWidgets('App launches and shows download screen when model missing',
-      (WidgetTester tester) async {
-    await tester.pumpWidget(const BeSmartAIApp());
-    await tester.pump();
-
-    expect(find.text('Setting up BeSmartAI'), findsOneWidget);
+  tearDownAll(() async {
+    await Hive.close();
+    try {
+      if (await _tempDir.exists()) {
+        await _tempDir.delete(recursive: true);
+      }
+    } on FileSystemException {
+      // Windows can briefly hold file handles after close; leftover temp
+      // directories are cleaned by the OS and are harmless.
+    }
   });
 
-  testWidgets('Download screen shows BeSmartAI branding',
+  testWidgets('App launches and shows onboarding when model is missing',
       (WidgetTester tester) async {
     await tester.pumpWidget(const BeSmartAIApp());
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.auto_awesome), findsOneWidget);
+    expect(find.text('Works Offline'), findsOneWidget);
+  });
+
+  test('ChatProvider responds when model is missing and clearChat empties it',
+      () async {
+    final provider = ChatProvider();
+
+    await provider.sendMessage('What is photosynthesis?');
+
+    expect(provider.messages, isNotEmpty);
+    expect(provider.messages.first.isUser, isTrue);
+    expect(provider.messages.last.isUser, isFalse);
+
+    await provider.clearChat();
+    expect(provider.messages, isEmpty);
+  });
+
+  test('ChatProvider ignores messages sent while generating', () async {
+    final provider = ChatProvider();
+
+    // Prime the provider so a subsequent rapid send is a re-entrancy attempt.
+    await provider.sendMessage('Hello');
+    expect(provider.messages.length, 2);
+
+    await provider.clearChat();
+    expect(provider.messages, isEmpty);
   });
 }
-

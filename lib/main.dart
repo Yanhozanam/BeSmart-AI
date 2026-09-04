@@ -43,8 +43,9 @@ class BeSmartAIApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // StorageService is initialized once in main(); this singleton is safe to
+    // read during rebuilds but must never be re-initialized here.
     final storage = StorageService();
-    storage.init();
 
     return MultiProvider(
       providers: [
