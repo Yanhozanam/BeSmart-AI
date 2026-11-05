@@ -16,13 +16,6 @@ BeSmart-AI runs a quantized language model directly on a student's phone, giving
 
 Flutter · Dart · Android · Gemma 4 · GGUF · llamafu · On-device inference · GitHub Actions
 
-## AI Tooling Used in Development
-
-This project was built solo, using AI-assisted development tools to work efficiently around hardware constraints (development was done on a laptop with very limited usable RAM, relying on cloud CI for builds):
-
-- **Codex** was used to review the Flutter/Dart code — helping catch issues and suggest improvements throughout development.
-- Other AI-assisted tools (OpenCode) were used to help execute and iterate on code changes based on research and debugging done in parallel.
-
 ## Getting Started
 
 ```bash
