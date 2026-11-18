@@ -7,6 +7,17 @@ import 'llm_service.dart';
 
 enum ModelStatus { unavailable, downloading, ready, error }
 
+/// Thrown when a caller tries to delete the tier whose service is live.
+class ActiveModelDeletionRefused implements Exception {
+  ActiveModelDeletionRefused(this.tier);
+
+  final ModelTier tier;
+
+  @override
+  String toString() =>
+      'ActiveModelDeletionRefused: $tier is the active model tier';
+}
+
 /// Creates the concrete service for a model file. Injectable so tests can
 /// drive success/failure deterministically without touching native loading.
 typedef LLMServiceFactory = LLMService Function(
@@ -101,6 +112,9 @@ class ModelManager {
   Stream<ModelInfo> get statusStream => _statusController.stream;
   ModelInfo get info => _info;
   bool get isReady => _info.isReady;
+
+  /// The tier whose service is actually loaded, or null when nothing is.
+  ModelTier? get activeTier => _loadedTier;
 
   /// True while at least one generation stream is open. Tier switches are
   /// refused in that window so the model cannot be disposed mid-answer.
@@ -450,25 +464,40 @@ class ModelManager {
 
   Future<bool> reloadModel({ModelTier tier = ModelTier.standard}) async {
     // The previous service stays live until _loadModel swaps in the new one.
-    if (await _verifyModel(tier)) {
+    if (await _modelAvailable(tier)) {
       try {
         await _loadModel(tier: tier);
-        return true;
       } catch (e) {
         debugPrint('[ModelManager] Model reload failed: $e');
       }
-    } else {
+    } else if (_loadedTier == null) {
       _updateStatus(ModelInfo(
         status: ModelStatus.unavailable,
         tier: tier,
       ));
+    } else {
+      // A missing file for the requested tier must not mark the model that is
+      // still serving answers as unavailable.
+      final active = _loadedTier!;
+      _updateStatus(ModelInfo(
+        status: ModelStatus.ready,
+        displayName: ModelConfig.modelNameForTier(active),
+        progress: 1.0,
+        errorMessage: 'Model file for ${tier.name} is missing',
+        tier: active,
+      ));
     }
-    return _info.isReady;
+    // Only claim success when the requested tier is the one now loaded.
+    return _loadedTier == tier && _info.isReady;
   }
 
   Future<void> deleteModel(ModelTier tier) async {
-    _service.dispose();
-    _service = MockLLMService();
+    // The live service must never be disposed while it can still answer.
+    // Deleting its file would also leave the backend pointing at a missing
+    // model, so refuse before touching the service or the filesystem.
+    if (_loadedTier == tier) {
+      throw ActiveModelDeletionRefused(tier);
+    }
 
     try {
       final modelPath = await ModelConfig.modelPathForTier(tier);
@@ -483,14 +512,6 @@ class ModelManager {
       }
     } catch (e) {
       debugPrint('[ModelManager] Error deleting model: $e');
-    }
-
-    if (_loadedTier == tier) {
-      _loadedTier = null;
-      _updateStatus(ModelInfo(
-        status: ModelStatus.unavailable,
-        tier: tier,
-      ));
     }
   }
 
