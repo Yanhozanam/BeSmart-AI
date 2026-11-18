@@ -54,6 +54,17 @@ class ModelInfo {
 
   bool get isReady => status == ModelStatus.ready;
 
+  /// The failure text, when [status] is [ModelStatus.error].
+  String? get error => errorMessage;
+
+  /// Download size of [tier] in decimal megabytes, from the catalog.
+  int get sizeMB => ModelConfig.expectedSizeBytesForTier(tier) ~/ (1000 * 1000);
+
+  /// The size text shown for [tier], derived from the catalog bytes.
+  String get label =>
+      '${tier == ModelTier.lite ? 'Lite' : 'Standard'} '
+      '(${ModelConfig.displaySizeForTier(tier)})';
+
   ModelInfo copyWith({
     ModelStatus? status,
     String? displayName,

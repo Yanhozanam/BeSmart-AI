@@ -365,7 +365,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 );
               }
-              if (modelProvider.currentModel.status == ModelStatus.notDownloaded) {
+              if (modelProvider.currentModel.status == ModelStatus.unavailable) {
                 return Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
