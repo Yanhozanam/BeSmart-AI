@@ -3,13 +3,14 @@ import '../config/model_config.dart';
 import '../services/model_service.dart';
 
 class ModelProvider extends ChangeNotifier {
-  final ModelService _service = ModelService();
+  final ModelService _service;
 
   ModelInfo get currentModel => _service.currentModel;
   ModelTier get currentTier => _service.currentTier;
   bool get isReady => _service.currentModel.status == ModelStatus.ready;
 
-  ModelProvider() {
+  /// [service] is injectable so tests can supply a manager with fake services.
+  ModelProvider({ModelService? service}) : _service = service ?? ModelService() {
     _service.addListener(_onServiceChange);
     _load();
   }
@@ -31,14 +32,16 @@ class ModelProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deleteModel() async {
-    await _service.deleteModel();
+  Future<bool> deleteModel() async {
+    final deleted = await _service.deleteModel();
     notifyListeners();
+    return deleted;
   }
 
-  Future<void> switchTier(ModelTier tier) async {
-    await _service.setTier(tier);
+  Future<ModelSwitchOutcome> switchTier(ModelTier tier) async {
+    final outcome = await _service.setTier(tier);
     notifyListeners();
+    return outcome;
   }
 
   bool isModelReady(ModelTier tier) => _service.isModelReady(tier);

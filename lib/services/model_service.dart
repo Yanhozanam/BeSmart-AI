@@ -135,10 +135,17 @@ class ModelService extends ChangeNotifier {
     }
   }
 
-  Future<void> deleteModel() async {
-    await _manager.deleteModel(_currentModel.tier);
+  /// Returns false when the active tier is refused by the manager; the live
+  /// model stays ready and no status change is reported.
+  Future<bool> deleteModel() async {
+    try {
+      await _manager.deleteModel(_currentModel.tier);
+    } on mgr.ActiveModelDeletionRefused {
+      return false;
+    }
     _currentModel = _currentModel.copyWith(status: ModelStatus.notDownloaded);
     notifyListeners();
+    return true;
   }
 
   Future<void> loadState() async {

@@ -539,9 +539,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
           ),
           TextButton(
-            onPressed: () {
-              provider.deleteModel();
-              Navigator.pop(ctx);
+            onPressed: () async {
+              final deleted = await provider.deleteModel();
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (!deleted && mounted) {
+                await showDialog<void>(
+                  context: context,
+                  builder: (dialogCtx) => AlertDialog(
+                    backgroundColor: AppColors.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    title: const Text(
+                      'Model in use',
+                      style: TextStyle(color: AppColors.textPrimary),
+                    ),
+                    content: const Text(
+                      'This model is currently loaded. Switch tiers before '
+                      'deleting it.',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogCtx),
+                        child: const Text(
+                          'OK',
+                          style: TextStyle(color: AppColors.primary),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
             },
             child: const Text('Delete', style: TextStyle(color: AppColors.errorText)),
           ),
