@@ -178,6 +178,12 @@ class ModelManager {
     }
   }
 
+  /// Marks [tier] as the model a later download should install. The service
+  /// that is currently live, and the tier it serves, are left untouched.
+  void selectTier(ModelTier tier) {
+    _info = _info.copyWith(tier: tier);
+  }
+
   Future<void> downloadModel({
     void Function(double progress, int received, int total)? onProgress,
     ModelTier tier = ModelTier.standard,

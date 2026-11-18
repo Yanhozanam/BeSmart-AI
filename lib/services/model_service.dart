@@ -116,6 +116,37 @@ class ModelService extends ChangeNotifier {
         : ModelSwitchOutcome.failed;
   }
 
+  /// Switches to [tier] and only then removes the previous tier's file. The
+  /// previous model stays on disk while the switch is running, so a refused or
+  /// failed switch loses nothing.
+  Future<ModelSwitchOutcome> upgradeTier(ModelTier tier) async {
+    final previousTier = _currentModel.tier;
+    final outcome = await setTier(tier);
+    if (outcome != ModelSwitchOutcome.switched || previousTier == tier) {
+      return outcome;
+    }
+    try {
+      await _manager.deleteModel(previousTier);
+    } catch (e) {
+      // The new model is live; failing to reclaim the old file must not turn a
+      // successful upgrade into an error at the caller.
+      debugPrint('[ModelService] Could not delete $previousTier model: $e');
+    }
+    return outcome;
+  }
+
+  /// Points the next download at [tier] without touching the live model. Used
+  /// when the target tier is not installed yet: the old model keeps answering
+  /// until the download completes.
+  void selectTierForDownload(ModelTier tier) {
+    _manager.selectTier(tier);
+    _currentModel = _currentModel.copyWith(
+      tier: tier,
+      status: ModelStatus.notDownloaded,
+    );
+    notifyListeners();
+  }
+
   Future<void> downloadCurrentTier() async {
     _currentModel = _currentModel.copyWith(status: ModelStatus.downloading, progress: 0.0);
     notifyListeners();

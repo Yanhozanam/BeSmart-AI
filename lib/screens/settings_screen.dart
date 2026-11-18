@@ -6,7 +6,6 @@ import '../providers/chat_provider.dart';
 import '../providers/model_provider.dart';
 import '../services/model_service.dart';
 import '../services/device_info.dart';
-import '../services/model_manager.dart' hide ModelStatus;
 import '../services/storage_service.dart';
 import '../theme/app_colors.dart';
 import 'download_screen.dart';
@@ -485,19 +484,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     if (confirmed != true) return;
+    if (!mounted) return;
 
-    await ModelManager().deleteModel(currentTier);
+    final provider = context.read<ModelProvider>();
+    final outcome = await provider.upgradeTier(tier);
+    if (!mounted) return;
+
+    if (outcome == ModelSwitchOutcome.refusedGenerating) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text(
+            'Model in use',
+            style: TextStyle(color: AppColors.textPrimary),
+          ),
+          content: const Text(
+            'Wait for the current answer to finish, then switch tiers.',
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK', style: TextStyle(color: AppColors.primary)),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
 
     setState(() => _selectedTier = tier);
     await _storage.setModelTier(tier);
+    if (!mounted) return;
 
-    if (mounted) {
-      context.read<ModelProvider>().switchTier(tier);
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const DownloadScreen()),
-      );
+    // A failed switch left the previous model live and deleted nothing, so the
+    // download screen has to install the requested tier.
+    if (outcome == ModelSwitchOutcome.failed) {
+      provider.selectTierForDownload(tier);
     }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const DownloadScreen()),
+    );
   }
 
   Future<bool> _hasEnoughResources() async {

@@ -44,6 +44,21 @@ class ModelProvider extends ChangeNotifier {
     return outcome;
   }
 
+  /// Switches to [tier] and removes the previous model file only once the new
+  /// tier is live. See [ModelService.upgradeTier].
+  Future<ModelSwitchOutcome> upgradeTier(ModelTier tier) async {
+    final outcome = await _service.upgradeTier(tier);
+    notifyListeners();
+    return outcome;
+  }
+
+  /// Targets the following download at [tier] while the live model keeps
+  /// serving. Used when the requested tier is not installed yet.
+  void selectTierForDownload(ModelTier tier) {
+    _service.selectTierForDownload(tier);
+    notifyListeners();
+  }
+
   bool isModelReady(ModelTier tier) => _service.isModelReady(tier);
 
   @override
