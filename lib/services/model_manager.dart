@@ -96,7 +96,9 @@ class ModelManager {
     LLMServiceFactory? createService,
     bool skipModelVerification = false,
   })  : _createService = createService ?? _defaultLLMServiceFactory,
-        _skipModelVerification = skipModelVerification;
+        // Compile-time constant in release builds, so this test seam can never
+        // be enabled by shipping code: model verification always runs there.
+        _skipModelVerification = skipModelVerification && !kReleaseMode;
 
   final StreamController<ModelInfo> _statusController =
       StreamController<ModelInfo>.broadcast();
@@ -106,6 +108,8 @@ class ModelManager {
   String _modelDirPath = '';
   bool _downloadCanceled = false;
   ModelTier? _loadedTier;
+  /// True only in tests: skips the on-disk model size check. Always false in a
+  /// release build, where the factory below forces it off.
   final bool _skipModelVerification;
   int _activeGenerations = 0;
 
