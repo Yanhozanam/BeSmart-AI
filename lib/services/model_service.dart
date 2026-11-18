@@ -5,6 +5,10 @@ import '../config/model_config.dart';
 
 enum ModelStatus { notDownloaded, downloading, ready, error }
 
+/// Result of a tier switch. A switch is refused while a generation is
+/// running; the caller can distinguish that from a failed load.
+enum ModelSwitchOutcome { switched, alreadyActive, refusedGenerating, failed }
+
 class ModelInfo {
   final ModelTier tier;
   final int sizeMB;
@@ -41,7 +45,7 @@ class ModelInfo {
 }
 
 class ModelService extends ChangeNotifier {
-  final mgr.ModelManager _manager = mgr.ModelManager();
+  final mgr.ModelManager _manager;
   ModelInfo _currentModel = const ModelInfo();
   final _progressController = StreamController<double>.broadcast();
   StreamSubscription<mgr.ModelInfo>? _subscription;
@@ -50,7 +54,10 @@ class ModelService extends ChangeNotifier {
   ModelInfo get currentModel => _currentModel;
   ModelTier get currentTier => _currentModel.tier;
 
-  ModelService() {
+  /// [manager] is injectable so tests can drive the service with fake model
+  /// services. Production always uses the [ModelManager] singleton.
+  ModelService({mgr.ModelManager? manager})
+      : _manager = manager ?? mgr.ModelManager() {
     _subscription = _manager.statusStream.listen(_onManagerStatus);
   }
 
@@ -85,9 +92,14 @@ class ModelService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setTier(ModelTier tier) async {
+  Future<ModelSwitchOutcome> setTier(ModelTier tier) async {
+    // Never dispose a model while its answer is streaming: the generation
+    // owns the live service until it ends.
+    if (_manager.isGenerating) {
+      return ModelSwitchOutcome.refusedGenerating;
+    }
     if (tier == _currentModel.tier && _currentModel.status == ModelStatus.ready) {
-      return;
+      return ModelSwitchOutcome.alreadyActive;
     }
     await _manager.initialize(tier: tier);
     // A failed switch keeps the previous model live, so report what the
@@ -99,6 +111,9 @@ class ModelService extends ChangeNotifier {
       error: info.errorMessage,
     );
     notifyListeners();
+    return _manager.isReady && info.tier == tier
+        ? ModelSwitchOutcome.switched
+        : ModelSwitchOutcome.failed;
   }
 
   Future<void> downloadCurrentTier() async {

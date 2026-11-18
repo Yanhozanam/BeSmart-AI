@@ -96,10 +96,15 @@ class ModelManager {
   bool _downloadCanceled = false;
   ModelTier? _loadedTier;
   final bool _skipModelVerification;
+  int _activeGenerations = 0;
 
   Stream<ModelInfo> get statusStream => _statusController.stream;
   ModelInfo get info => _info;
   bool get isReady => _info.isReady;
+
+  /// True while at least one generation stream is open. Tier switches are
+  /// refused in that window so the model cannot be disposed mid-answer.
+  bool get isGenerating => _activeGenerations > 0;
 
   String get _appModelPath => '$_modelDirPath/${ModelConfig.fileNameForTier(_info.tier)}';
   String get _partialModelPath => '$_modelDirPath/${ModelConfig.fileNameForTier(_info.tier)}.part';
@@ -430,8 +435,13 @@ class ModelManager {
     return _service.generateResponse(input);
   }
 
-  Stream<String> generateStream(String prompt) {
-    return _service.generateStream(prompt);
+  Stream<String> generateStream(String prompt) async* {
+    _activeGenerations++;
+    try {
+      yield* _service.generateStream(prompt);
+    } finally {
+      _activeGenerations--;
+    }
   }
 
   void cancelGeneration() {
