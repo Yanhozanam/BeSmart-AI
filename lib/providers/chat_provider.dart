@@ -30,6 +30,10 @@ class ChatProvider extends ChangeNotifier {
   bool _userCancelled = false;
   bool _disposed = false;
 
+  /// Incremented whenever the chat is cleared. A write that started under an
+  /// older epoch is removed instead of leaving an invisible orphan on disk.
+  int _chatEpoch = 0;
+
   List<Message> get messages => _messages;
   ChatState get state => _state;
 
@@ -118,6 +122,7 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> _addResponse(String content) async {
+    final epoch = _chatEpoch;
     final sanitized = sanitizeModelHistory(content);
     final msg = Message(
       id: _nextId(),
@@ -127,8 +132,21 @@ class ChatProvider extends ChangeNotifier {
       isStreaming: false,
     );
     _messages.add(msg);
-    await _storage.addMessage(msg);
+    await _persist(msg, epoch: epoch);
     notifyListeners();
+  }
+
+  /// Persists [message] unless the chat was cleared while the write was in
+  /// flight. The compensating delete keeps storage consistent with the list.
+  Future<void> _persist(Message message, {required int epoch}) async {
+    await _storage.addMessage(message);
+    if (epoch != _chatEpoch) {
+      try {
+        await _storage.deleteMessage(message.id);
+      } catch (e) {
+        debugPrint('[ChatProvider] Failed to drop superseded write: $e');
+      }
+    }
   }
 
   String _buildPrompt(String userMessage, List<Message> history) {
@@ -213,6 +231,8 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> clearChat() async {
+    // Anything already in flight belongs to the conversation being discarded.
+    _chatEpoch++;
     // Cancelling first finalizes/drops the in-flight streaming message so the
     // stream listener can never write into a cleared list. It is awaited so
     // the finalize write lands before the box is cleared.
@@ -478,6 +498,7 @@ class ChatProvider extends ChangeNotifier {
   /// finalized. When the write fails the exception propagates to the caller so
   /// the existing error path reports it.
   Future<bool> _finalizeStreamingMessage({required bool persist}) async {
+    final epoch = _chatEpoch;
     final id = _activeMessageId;
     final buffer = _activeBuffer;
     _activeMessageId = null;
@@ -498,7 +519,7 @@ class ChatProvider extends ChangeNotifier {
     final msg = _messages[index].copyWith(content: content, isStreaming: false);
     _messages[index] = msg;
     if (persist && !_disposed) {
-      await _storage.addMessage(msg);
+      await _persist(msg, epoch: epoch);
     }
     if (!_disposed) notifyListeners();
     return true;
