@@ -1,5 +1,9 @@
 #include "llamafu.h"
 #include "llama.h"
+#include "backend_lifetime.h"
+#include "generation_gate.h"
+#include "handle_registry.h"
+#include "stream_buffer.h"
 #include <stdexcept>
 #include <cstring>
 #include <vector>
@@ -15,10 +19,15 @@
 #include <filesystem>
 #include <queue>
 #include <mutex>
+#include <condition_variable>
 #include <atomic>
+#include <cstddef>
+#include <unordered_map>
 
-// Include CLIP for multimodal support (C++ header, no extern "C")
-#include "../../llama.cpp/tools/mtmd/clip.h"
+// Include CLIP for multimodal support (C++ header, no extern "C").
+// CMake adds ${LLAMA_CPP_DIR}/tools/mtmd to the include path, so this must not
+// use a hard-coded relative path that resolves outside LLAMA_CPP_DIR.
+#include "clip.h"
 
 // Base64 encoding/decoding utilities
 #include <array>
@@ -28,6 +37,35 @@
 typedef llama_memory_t LlamafuMemory;
 typedef llama_seq_id LlamafuSeqId;
 typedef llama_pos LlamafuPos;
+
+// The llama.cpp backend is process-wide. Model switching loads the replacement
+// handle before releasing the old one, so the backend must outlive every live
+// handle. See backend_lifetime.h.
+static BackendLifetime& backend_lifetime() {
+    static BackendLifetime lifetime(llama_backend_init, llama_backend_free);
+    return lifetime;
+}
+
+// Holds one backend reference for an initialization that has not published a
+// handle yet. Releasing the guard on an error path keeps the backend alive for
+// any other live handle.
+class BackendRef {
+public:
+    BackendRef() { backend_lifetime().acquire(); }
+    ~BackendRef() {
+        if (!transferred_) {
+            backend_lifetime().release();
+        }
+    }
+    BackendRef(const BackendRef&) = delete;
+    BackendRef& operator=(const BackendRef&) = delete;
+
+    // The initialized handle now owns the reference until it is released.
+    void transfer() noexcept { transferred_ = true; }
+
+private:
+    bool transferred_{false};
+};
 
 struct LlamafuSampler_s {
     llama_sampler* sampler;
@@ -39,20 +77,21 @@ struct LlamafuBatch_s {
     llama_batch batch;
 };
 
-struct StreamState {
-    std::mutex mtx;
-    std::queue<std::string> tokens;
-    std::atomic<bool> completed{false};
-    std::atomic<bool> error{false};
-};
+// StreamState (bounded credit-window buffer) is defined in stream_buffer.h so
+// the exact production backpressure logic is host-testable without llama.cpp.
+// The limits below are the production configuration; the constants are
+// documented in llamafu.h.
 
 struct Llamafu_s {
     llama_model* model;
     llama_context* ctx;
     bool is_multimodal;
     std::map<LlamafuLoraAdapter, llama_adapter_lora*> lora_adapters;
+    // Samplers created through llamafu_sampler_init* are owned by the handle
+    // until release. There is intentionally no separate "default sampler"
+    // field: completion and streaming build a local chain and free it through
+    // RAII, so a retained default would only be dead state.
     std::vector<LlamafuSampler> samplers;
-    llama_sampler* default_sampler;
     LlamafuAbortCallback abort_callback;
     void* abort_callback_data;
     StreamState stream_state;
@@ -65,24 +104,231 @@ struct Llamafu_s {
     // Image processing cache
     std::map<std::string, std::vector<float>> image_embeddings_cache;
 
-    // Streaming worker thread management
+    // Streaming worker thread management.
+    //
+    // stream_lifecycle_mtx serializes stream starts and final teardown so a
+    // joinable worker is never assigned over. Cancellation only requests the
+    // stop; the next start or free reaps the worker. Worker threads only touch
+    // stream_state, never this mutex, so joining while holding it is safe.
     std::thread stream_worker;
+    std::mutex stream_lifecycle_mtx;
     std::atomic<bool> stream_cancel_requested{false};
     std::atomic<bool> stream_active{false};
+    std::atomic<bool> stream_closing{false};
+
+    // Serializes all inference access to `ctx`. See generation_gate.h. Blocking
+    // completion and the streaming worker cannot run at the same time, and two
+    // blocking completions cannot run at the same time.
+    GenerationGate generation_gate;
+
+    // Rolling tail used to detect stop markers that tokenization splits across
+    // pieces. Only the stream worker touches it, and starts are serialized by
+    // stream_lifecycle_mtx, so it needs no separate lock. Keeping it per-handle
+    // prevents two loaded models from corrupting each other's detection.
+    std::string stop_tail;
 
     Llamafu_s(llama_model* m, llama_context* c, bool mm)
         : model(m), ctx(c), is_multimodal(mm),
           lora_adapters(), samplers(),
-          default_sampler(nullptr),
           abort_callback(nullptr), abort_callback_data(nullptr),
-          stream_state(),
+          stream_state(StreamBufferLimits{
+              LLAMAFU_STREAM_CREDIT_WINDOW,
+              LLAMAFU_STREAM_MAX_QUEUED_TOKENS,
+              LLAMAFU_STREAM_MAX_QUEUED_BYTES}),
           clip_ctx_vision(nullptr), clip_ctx_audio(nullptr),
           vision_initialized(false),
           image_embeddings_cache(),
           stream_worker(),
+          stream_lifecycle_mtx(),
           stream_cancel_requested(false),
-          stream_active(false) {}
+          stream_active(false),
+          stream_closing(false),
+          generation_gate() {}
 };
+
+// The registry implementation lives in handle_registry.h so its concurrency
+// behaviour can be compiled and exercised by a host test without llama.cpp.
+// The waiter timeout is deliberately longer than the quiescence timeout: a
+// concurrent release must be able to observe the owner's final decision (live,
+// released or consumed) instead of guessing.
+static HandleRegistry& handle_registry() {
+    static HandleRegistry registry(
+        LLAMAFU_RELEASE_QUIESCE_TIMEOUT_MS,
+        LLAMAFU_RELEASE_WAIT_TIMEOUT_MS);
+    return registry;
+}
+
+static bool register_handle(Llamafu handle) {
+    return handle_registry().register_handle(handle);
+}
+
+// Atomically takes ownership of the release transition, or waits for the current
+// owner to settle. No handle is dereferenced before this returns `claimed`.
+static ClaimResult claim_handle(Llamafu handle) noexcept {
+    return handle_registry().claim(handle);
+}
+
+// Waits until every exported call that acquired a lease before the release
+// began has finished, or until the documented timeout expires. A timeout
+// returns false without touching the handle's resources.
+static bool wait_for_handle_quiescence(Llamafu handle) noexcept {
+    return handle_registry().wait_quiescent(handle);
+}
+
+// RAII proof that the caller is inside a live handle's lifetime. Release cannot
+// proceed past the quiescence wait while a lease is held.
+class HandleLease {
+public:
+    explicit HandleLease(Llamafu handle) noexcept
+        : handle_(handle),
+          valid_(handle && handle_registry().acquire_lease(handle)) {}
+
+    ~HandleLease() {
+        if (valid_) {
+            handle_registry().release_lease(handle_);
+        }
+    }
+
+    HandleLease(const HandleLease&) = delete;
+    HandleLease& operator=(const HandleLease&) = delete;
+
+    bool valid() const noexcept { return valid_; }
+    explicit operator bool() const noexcept { return valid_; }
+
+private:
+    Llamafu handle_;
+    bool valid_{false};
+};
+
+static void restore_handle_live(Llamafu handle) noexcept {
+    handle_registry().restore_live(handle);
+}
+
+static void mark_handle(Llamafu handle, HandleState state) noexcept {
+    handle_registry().mark(handle, state);
+}
+
+// RAII inference ownership for blocking calls. Releases the generation token on
+// every return path, including exceptions. The release is owner-checked, so a
+// destroyed lock can never clear a token that a newer generation has acquired.
+class GenerationLock {
+public:
+    GenerationLock(Llamafu handle, GenerationOwner owner) noexcept
+        : handle_(handle) {
+        if (!handle_) {
+            return;
+        }
+        const GenerationGate::Token token =
+            handle_->generation_gate.try_acquire(owner);
+        if (token.ticket != 0) {
+            ticket_ = token.ticket;
+            acquired_ = true;
+        } else {
+            conflict_ = token.owner;
+        }
+    }
+
+    ~GenerationLock() {
+        if (acquired_ && handle_) {
+            handle_->generation_gate.release(ticket_);
+        }
+    }
+
+    GenerationLock(const GenerationLock&) = delete;
+    GenerationLock& operator=(const GenerationLock&) = delete;
+
+    bool acquired() const noexcept { return acquired_; }
+    GenerationOwner conflict() const noexcept { return conflict_; }
+    // Exact acquisition ticket. Only valid when acquired() is true.
+    uint64_t ticket() const noexcept { return ticket_; }
+
+    // Transfers ownership to another thread (the stream worker). The receiving
+    // scope must release it; this lock must not.
+    void relinquish() noexcept { acquired_ = false; }
+
+private:
+    Llamafu handle_;
+    uint64_t ticket_{0};
+    bool acquired_{false};
+    GenerationOwner conflict_{GenerationOwner::none};
+};
+
+// Releases a generation ticket acquired by another call. Used by the stream
+// worker, which owns the token until its generation has fully finished. The
+// exact ticket is checked so a stale worker cannot free a newer generation's
+// token, even when the newer owner has the same GenerationOwner value.
+class GenerationOwnership {
+public:
+    GenerationOwnership(Llamafu handle, uint64_t ticket) noexcept
+        : handle_(handle), ticket_(ticket) {}
+    ~GenerationOwnership() {
+        if (handle_ && ticket_ != 0) {
+            handle_->generation_gate.release(ticket_);
+        }
+    }
+
+    GenerationOwnership(const GenerationOwnership&) = delete;
+    GenerationOwnership& operator=(const GenerationOwnership&) = delete;
+
+private:
+    Llamafu handle_;
+    uint64_t ticket_;
+};
+
+// Maps a conflicting generation owner to the documented rejection status.
+static LlamafuError generation_conflict_error(GenerationOwner owner) noexcept {
+    return owner == GenerationOwner::stream
+        ? LLAMAFU_ERROR_STREAM_BUSY
+        : LLAMAFU_ERROR_COMPLETION_BUSY;
+}
+
+static LlamafuError write_release_status(
+    LlamafuReleaseStatus* out_status,
+    LlamafuError error,
+    LlamafuReleaseState state,
+    bool join_attempted,
+    bool previous_joined,
+    bool released,
+    bool retained
+) {
+    if (out_status) {
+        out_status->error = error;
+        out_status->state = state;
+        out_status->join_attempted = join_attempted;
+        out_status->previous_joined = previous_joined;
+        out_status->released = released;
+        out_status->retained = retained;
+    }
+    return error;
+}
+
+static_assert(sizeof(LlamafuReleaseStatus) == 12,
+              "LlamafuReleaseStatus must stay 12 bytes for FFI");
+static_assert(offsetof(LlamafuReleaseStatus, error) == 0,
+              "LlamafuReleaseStatus.error offset changed");
+static_assert(offsetof(LlamafuReleaseStatus, state) == 4,
+              "LlamafuReleaseStatus.state offset changed");
+static_assert(offsetof(LlamafuReleaseStatus, join_attempted) == 8,
+              "LlamafuReleaseStatus.join_attempted offset changed");
+static_assert(offsetof(LlamafuReleaseStatus, previous_joined) == 9,
+              "LlamafuReleaseStatus.previous_joined offset changed");
+static_assert(offsetof(LlamafuReleaseStatus, released) == 10,
+              "LlamafuReleaseStatus.released offset changed");
+static_assert(offsetof(LlamafuReleaseStatus, retained) == 11,
+              "LlamafuReleaseStatus.retained offset changed");
+
+static_assert(sizeof(LlamafuStreamStartStatus) == 8,
+              "LlamafuStreamStartStatus must stay 8 bytes for FFI");
+static_assert(offsetof(LlamafuStreamStartStatus, error) == 0,
+              "LlamafuStreamStartStatus.error offset changed");
+static_assert(offsetof(LlamafuStreamStartStatus, join_attempted) == 4,
+              "LlamafuStreamStartStatus.join_attempted offset changed");
+static_assert(offsetof(LlamafuStreamStartStatus, previous_joined) == 5,
+              "LlamafuStreamStartStatus.previous_joined offset changed");
+static_assert(offsetof(LlamafuStreamStartStatus, started) == 6,
+              "LlamafuStreamStartStatus.started offset changed");
+static_assert(offsetof(LlamafuStreamStartStatus, pre_join_error) == 7,
+              "LlamafuStreamStartStatus.pre_join_error offset changed");
 
 static bool validate_string_param(const char* param, const char* param_name) {
     if (!param || strlen(param) == 0) {
@@ -107,14 +353,18 @@ static LlamafuError initialize_clip_context(Llamafu llamafu, const char* mmproj_
 
 // Unpadded multi-token stop sequences. Tokenization can split markers across
 // pieces, so buffer a rolling tail and stop once any marker appears in it.
-// The tail is process-wide and reset at the start of every streaming run.
-static std::string g_stop_tail;
-
-static void stopStrReset() {
-    g_stop_tail.clear();
+// The tail is owned by each handle and reset at the start of every streaming
+// run.
+static void stopStrReset(Llamafu llamafu) {
+    if (llamafu) {
+        llamafu->stop_tail.clear();
+    }
 }
 
-static bool stopStrMatch(const char* piece, int32_t n) {
+static bool stopStrMatch(Llamafu llamafu, const char* piece, int32_t n) {
+    if (!llamafu) {
+        return false;
+    }
     static const char* kStopMarkers[] = {
         "<end_of_turn>",
         "<|im_end|>",
@@ -122,21 +372,102 @@ static bool stopStrMatch(const char* piece, int32_t n) {
         "<eos>",
         "</s>",
     };
-    g_stop_tail += std::string(piece, n > 0 ? n : 0);
-    if (g_stop_tail.size() > 64) {
-        g_stop_tail.erase(0, g_stop_tail.size() - 64);
+    llamafu->stop_tail += std::string(piece, n > 0 ? n : 0);
+    if (llamafu->stop_tail.size() > 64) {
+        llamafu->stop_tail.erase(0, llamafu->stop_tail.size() - 64);
     }
     for (const char* marker : kStopMarkers) {
-        if (g_stop_tail.find(marker) != std::string::npos) {
+        if (llamafu->stop_tail.find(marker) != std::string::npos) {
             return true;
         }
     }
     return false;
 }
 
-// Helper to build a sampler chain from inference parameters
+struct InferParamsDeleter {
+    void operator()(LlamafuInferParams* params) const {
+        if (params) {
+            free((void*)params->prompt);
+            free((void*)params->grammar_str);
+            free((void*)params->grammar_root);
+            delete params;
+        }
+    }
+};
+
+// The caller must hold stream_lifecycle_mtx and have joined the previous
+// worker. Returns false when undrained tokens still exist: starting a new
+// generation must never silently discard them.
+static bool reset_stream_state_if_drained(Llamafu llamafu) {
+    return llamafu->stream_state.reset_if_drained();
+}
+
+// Publish completion only after the queue has been made visible to readers.
+// This is called without the buffer mutex held: the buffer publishes the
+// terminal state itself, so a worker finishing while a reader drains the queue
+// cannot deadlock.
+//
+// `stream_active` is cleared before `completed` is published: a status check
+// must never observe a finished generation as still streaming.
+static void finish_stream(Llamafu llamafu, LlamafuError error_code) noexcept {
+    llamafu->stream_active.store(false, std::memory_order_release);
+    llamafu->stream_state.complete(static_cast<int>(error_code));
+}
+
+// Appends one generated piece under the production credit window declared in
+// stream_buffer.h. The producer blocks while the window is full instead of
+// growing the queue, so a slow or paused consumer cannot make the native side
+// buffer without bound. Cancellation and close wake the wait; a consumer that
+// neither reads nor cancels produces StreamPushResult::stalled after the
+// documented timeout.
+static StreamPushResult push_stream_token(
+    Llamafu llamafu,
+    const std::string& token
+) {
+    return llamafu->stream_state.push(
+        token,
+        llamafu->stream_cancel_requested,
+        llamafu->stream_closing,
+        LLAMAFU_STREAM_CREDIT_WAIT_TIMEOUT_MS);
+}
+
+// Outcome of a pending-worker join.
+enum class StreamJoinResult {
+    none,    // No joinable previous worker.
+    joined,  // join() returned successfully.
+    failed,  // join was impossible or threw.
+};
+
+// The caller must hold stream_lifecycle_mtx. Never join the calling thread.
+// std::system_error from join() must not cross the extern "C" boundary.
+static StreamJoinResult join_stream_worker_locked(Llamafu llamafu) {
+    if (!llamafu) {
+        return StreamJoinResult::none;
+    }
+    if (!llamafu->stream_worker.joinable()) {
+        return StreamJoinResult::none;
+    }
+    if (llamafu->stream_worker.get_id() == std::this_thread::get_id()) {
+        return StreamJoinResult::failed;
+    }
+    try {
+        llamafu->stream_worker.join();
+    } catch (...) {
+        // A failed join leaves the thread joinable; a later attempt may retry.
+        return StreamJoinResult::failed;
+    }
+    return StreamJoinResult::joined;
+}
+
+// Helper to build the filtering prefix of a sampler chain from inference
+// parameters. The terminal selector is appended separately by
+// add_final_sampler so that grammar constraints can be inserted after all
+// filters but before the token is actually selected.
 static llama_sampler* build_sampler_chain(float temperature, int32_t top_k, float top_p,
                                           float repeat_penalty, uint32_t seed) {
+    (void)repeat_penalty;
+    (void)seed;
+
     auto sparams = llama_sampler_chain_default_params();
     sparams.no_perf = true;
     llama_sampler* smpl = llama_sampler_chain_init(sparams);
@@ -154,14 +485,47 @@ static llama_sampler* build_sampler_chain(float temperature, int32_t top_k, floa
         llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
     }
 
-    // Final sampler - greedy for temp=0, otherwise distribution sampling
-    if (temperature <= 0.0f) {
-        llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
-    } else {
-        llama_sampler_chain_add(smpl, llama_sampler_init_dist(seed));
-    }
-
     return smpl;
+}
+
+// Appends the terminal token selector. It must be the last sampler in the
+// chain: grammar and other filters can only veto candidates before selection,
+// so appending this earlier would make them ineffective.
+static LlamafuError add_final_sampler(llama_sampler* chain, float temperature,
+                                      uint32_t seed) {
+    if (!chain) {
+        return LLAMAFU_ERROR_INVALID_PARAM;
+    }
+    llama_sampler* final_sampler = temperature <= 0.0f
+        ? llama_sampler_init_greedy()
+        : llama_sampler_init_dist(seed);
+    if (!final_sampler) {
+        return LLAMAFU_ERROR_OUT_OF_MEMORY;
+    }
+    llama_sampler_chain_add(chain, final_sampler);
+    return LLAMAFU_SUCCESS;
+}
+
+// Appends a grammar sampler to an existing chain. The sampler takes ownership of
+// the grammar sampler, so the grammar string only has to stay alive for this
+// call; llama.cpp copies what it needs.
+static LlamafuError add_grammar_sampler(
+    llama_sampler* chain,
+    const llama_vocab* vocab,
+    const char* grammar_str,
+    const char* grammar_root
+) {
+    if (!chain || !vocab || !grammar_str || grammar_str[0] == '\0') {
+        return LLAMAFU_SUCCESS;
+    }
+    const char* root =
+        (grammar_root && grammar_root[0] != '\0') ? grammar_root : "root";
+    llama_sampler* grammar = llama_sampler_init_grammar(vocab, grammar_str, root);
+    if (!grammar) {
+        return LLAMAFU_ERROR_GRAMMAR_INIT_FAILED;
+    }
+    llama_sampler_chain_add(chain, grammar);
+    return LLAMAFU_SUCCESS;
 }
 
 extern "C" {
@@ -176,8 +540,9 @@ LlamafuError llamafu_init(LlamafuModelParams* params, Llamafu* out_llamafu) {
     }
 
     try {
-        // Initialize llama backend
-        llama_backend_init();
+        // Initialize llama backend (reference-counted so releasing another
+        // handle cannot tear it down while this one is alive).
+        BackendRef backend_ref;
 
         // Load model with modern API
         llama_model_params model_params = llama_model_default_params();
@@ -185,7 +550,6 @@ LlamafuError llamafu_init(LlamafuModelParams* params, Llamafu* out_llamafu) {
 
         llama_model* model = llama_model_load_from_file(params->model_path, model_params);
         if (!model) {
-            llama_backend_free();
             return LLAMAFU_ERROR_MODEL_LOAD_FAILED;
         }
 
@@ -199,7 +563,6 @@ LlamafuError llamafu_init(LlamafuModelParams* params, Llamafu* out_llamafu) {
         llama_context* ctx = llama_init_from_model(model, ctx_params);
         if (!ctx) {
             llama_model_free(model);
-            llama_backend_free();
             return LLAMAFU_ERROR_OUT_OF_MEMORY;
         }
 
@@ -220,11 +583,39 @@ LlamafuError llamafu_init(LlamafuModelParams* params, Llamafu* out_llamafu) {
                     llama_model_free(llamafu->model);
                 }
                 delete llamafu;
-                llama_backend_free();
                 return clip_init_result;
             }
         }
 
+        // Register before publishing the handle. From this point the release
+        // API can prove whether the pointer is live, releasing, released or
+        // unknown without dereferencing it.
+        bool registered = false;
+        try {
+            registered = register_handle(llamafu);
+        } catch (...) {
+            registered = false;
+        }
+        if (!registered) {
+            if (llamafu->clip_ctx_vision) {
+                clip_free(llamafu->clip_ctx_vision);
+            }
+            if (llamafu->clip_ctx_audio) {
+                clip_free(llamafu->clip_ctx_audio);
+            }
+            if (llamafu->ctx) {
+                llama_free(llamafu->ctx);
+            }
+            if (llamafu->model) {
+                llama_model_free(llamafu->model);
+            }
+            delete llamafu;
+            return LLAMAFU_ERROR_OUT_OF_MEMORY;
+        }
+
+        // The handle owns the backend reference until llamafu_free_checked_ex
+        // tears it down.
+        backend_ref.transfer();
         *out_llamafu = llamafu;
         return LLAMAFU_SUCCESS;
     } catch (const std::exception& e) {
@@ -236,6 +627,10 @@ LlamafuError llamafu_complete(Llamafu llamafu, LlamafuInferParams* params, char*
     if (!llamafu || !params || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
+
+    // Never leave a caller-visible result pointing at stale memory on any
+    // validation or conflict path.
+    *out_result = nullptr;
 
     if (!validate_string_param(params->prompt, "prompt")) {
         return LLAMAFU_ERROR_INVALID_PARAM;
@@ -251,6 +646,20 @@ LlamafuError llamafu_complete(Llamafu llamafu, LlamafuInferParams* params, char*
     (void)params->top_p;       // Suppress unused warning
     (void)params->top_k;       // Suppress unused warning
     (void)params->repeat_penalty; // Suppress unused warning
+
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
+
+    // The context is shared with streaming and other blocking completions. Take
+    // the per-handle generation token before touching any context state. A
+    // conflict is rejected immediately with a distinct status; nothing is
+    // queued and the other generation is left untouched.
+    GenerationLock generation(llamafu, GenerationOwner::completion);
+    if (!generation.acquired()) {
+        return generation_conflict_error(generation.conflict());
+    }
 
     try {
         // Tokenize prompt using modern API
@@ -291,6 +700,22 @@ LlamafuError llamafu_complete(Llamafu llamafu, LlamafuInferParams* params, char*
         if (!smpl) {
             return LLAMAFU_ERROR_OUT_OF_MEMORY;
         }
+        // RAII: every return path (including a std::bad_alloc from result
+        // growth) frees the chain exactly once.
+        std::unique_ptr<llama_sampler, void (*)(llama_sampler*)> sampler(
+            smpl, llama_sampler_free);
+
+        const LlamafuError grammar_result = add_grammar_sampler(
+            smpl, vocab, params->grammar_str, params->grammar_root);
+        if (grammar_result != LLAMAFU_SUCCESS) {
+            return grammar_result;
+        }
+
+        // Grammar must be followed by the terminal selector.
+        const LlamafuError final_result = add_final_sampler(smpl, temperature, seed);
+        if (final_result != LLAMAFU_SUCCESS) {
+            return final_result;
+        }
 
         // Generate tokens
         std::string result;
@@ -300,12 +725,11 @@ LlamafuError llamafu_complete(Llamafu llamafu, LlamafuInferParams* params, char*
         for (int32_t i = 0; i < params->max_tokens; i++) {
             // Check abort callback
             if (llamafu->abort_callback && llamafu->abort_callback(llamafu->abort_callback_data)) {
-                llama_sampler_free(smpl);
                 return LLAMAFU_ERROR_ABORTED;
             }
 
             // Sample next token
-            llama_token new_token = llama_sampler_sample(smpl, llamafu->ctx, -1);
+            llama_token new_token = llama_sampler_sample(sampler.get(), llamafu->ctx, -1);
 
             // Check for end of generation
             if (llama_vocab_is_eog(vocab, new_token)) {
@@ -320,7 +744,7 @@ LlamafuError llamafu_complete(Llamafu llamafu, LlamafuInferParams* params, char*
             }
 
             // Accept the token to update sampler state
-            llama_sampler_accept(smpl, new_token);
+            llama_sampler_accept(sampler.get(), new_token);
 
             // Check context overflow
             if (n_cur >= n_ctx - 1) {
@@ -329,22 +753,21 @@ LlamafuError llamafu_complete(Llamafu llamafu, LlamafuInferParams* params, char*
 
             // Decode the new token
             if (llama_decode(llamafu->ctx, llama_batch_get_one(&new_token, 1)) != 0) {
-                llama_sampler_free(smpl);
                 return LLAMAFU_ERROR_UNKNOWN;
             }
 
             n_cur++;
         }
 
-        llama_sampler_free(smpl);
-
-        // Allocate result string
-        *out_result = static_cast<char*>(malloc(result.length() + 1));
-        if (!*out_result) {
+        // Allocate result string. Copy the terminator explicitly: the source
+        // string may contain embedded NULs and strcpy would truncate it.
+        char* output = static_cast<char*>(malloc(result.length() + 1));
+        if (!output) {
             return LLAMAFU_ERROR_OUT_OF_MEMORY;
         }
-
-        strcpy(*out_result, result.c_str());
+        memcpy(output, result.data(), result.length());
+        output[result.length()] = '\0';
+        *out_result = output;
         return LLAMAFU_SUCCESS;
 
     } catch (const std::exception& e) {
@@ -354,15 +777,26 @@ LlamafuError llamafu_complete(Llamafu llamafu, LlamafuInferParams* params, char*
 
 LlamafuError llamafu_complete_with_grammar(Llamafu llamafu, LlamafuInferParams* params,
                                      void* grammar_params, char** out_result) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !params || !grammar_params || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
 
-    // For now, fall back to regular completion (grammar support can be added later)
+    // Deprecated opaque handle: grammar is taken from params->grammar_str /
+    // params->grammar_root. The extra argument is accepted for ABI
+    // compatibility and never dereferenced.
+    (void)grammar_params;
     return llamafu_complete(llamafu, params, out_result);
 }
 
 LlamafuError llamafu_multimodal_complete(Llamafu llamafu, LlamafuMultimodalInferParams* params, char** out_result) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !params || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -386,6 +820,10 @@ LlamafuError llamafu_multimodal_complete(Llamafu llamafu, LlamafuMultimodalInfer
 
 LlamafuError llamafu_load_lora_adapter_from_file(Llamafu llamafu, const char* lora_path,
                                            float scale, LlamafuLoraAdapter* out_adapter) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !validate_string_param(lora_path, "lora_path") || !out_adapter) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -411,6 +849,10 @@ LlamafuError llamafu_load_lora_adapter_from_file(Llamafu llamafu, const char* lo
 }
 
 LlamafuError llamafu_set_lora_adapter(Llamafu llamafu, LlamafuLoraAdapter adapter, float scale) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !adapter) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -435,6 +877,10 @@ LlamafuError llamafu_set_lora_adapter(Llamafu llamafu, LlamafuLoraAdapter adapte
 }
 
 LlamafuError llamafu_unload_lora_adapter(Llamafu llamafu, LlamafuLoraAdapter adapter) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !adapter) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -454,6 +900,10 @@ LlamafuError llamafu_unload_lora_adapter(Llamafu llamafu, LlamafuLoraAdapter ada
 }
 
 LlamafuError llamafu_tokenize(Llamafu llamafu, const char* text, int32_t text_len, LlamafuToken** out_tokens, int32_t* out_n_tokens, bool add_special, bool parse_special) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !text || text_len <= 0 || !out_tokens || !out_n_tokens) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -489,6 +939,10 @@ LlamafuError llamafu_tokenize(Llamafu llamafu, const char* text, int32_t text_le
 }
 
 LlamafuError llamafu_detokenize(Llamafu llamafu, const LlamafuToken* tokens, int32_t n_tokens, char** out_text, bool remove_special, bool unparse_special) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !tokens || n_tokens <= 0 || !out_text) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -525,6 +979,10 @@ LlamafuError llamafu_detokenize(Llamafu llamafu, const LlamafuToken* tokens, int
 }
 
 LlamafuError llamafu_get_model_info(Llamafu llamafu, LlamafuModelInfo* out_info) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !out_info) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -580,9 +1038,23 @@ LlamafuError llamafu_get_model_info(Llamafu llamafu, LlamafuModelInfo* out_info)
 }
 
 LlamafuError llamafu_get_embeddings(Llamafu llamafu, const char* text, float** out_embeddings, int32_t* out_n_embd) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !validate_string_param(text, "text") || !out_embeddings || !out_n_embd) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
+
+    // Embedding extraction decodes into the shared context, so it must not run
+    // during a completion or stream.
+    GenerationLock generation(llamafu, GenerationOwner::completion);
+    if (!generation.acquired()) {
+        return generation_conflict_error(generation.conflict());
+    }
+
+    *out_embeddings = nullptr;
+    *out_n_embd = 0;
 
     try {
         // Tokenize input using modern API
@@ -636,6 +1108,10 @@ LlamafuError llamafu_get_embeddings(Llamafu llamafu, const char* text, float** o
 }
 
 LlamafuGrammarSampler llamafu_grammar_sampler_init(Llamafu llamafu, const char* grammar_str, const char* grammar_root) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return nullptr;
+    }
     if (!llamafu || !validate_string_param(grammar_str, "grammar_str") || !validate_string_param(grammar_root, "grammar_root")) {
         return nullptr;
     }
@@ -914,6 +1390,10 @@ LlamafuSampler llamafu_sampler_chain_get(LlamafuSampler chain, int32_t i) {
 }
 
 llama_token llamafu_sampler_sample(LlamafuSampler sampler, Llamafu llamafu, int32_t idx) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!sampler || !llamafu || idx < 0) {
         return -1;
     }
@@ -960,6 +1440,10 @@ void llamafu_sampler_free(LlamafuSampler sampler) {
 
 // Modern tokenization helper functions
 int32_t llamafu_tokenize_modern(Llamafu llamafu, const char* text, LlamafuToken** out_tokens, int32_t* out_n_tokens, bool add_special, bool parse_special) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu || !validate_string_param(text, "text") || !out_tokens || !out_n_tokens) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -995,6 +1479,10 @@ int32_t llamafu_tokenize_modern(Llamafu llamafu, const char* text, LlamafuToken*
 }
 
 int32_t llamafu_detokenize_modern(Llamafu llamafu, const LlamafuToken* tokens, int32_t n_tokens, char** out_text, bool remove_special, bool unparse_special) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu || !tokens || n_tokens <= 0 || !out_text) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -1030,6 +1518,10 @@ int32_t llamafu_detokenize_modern(Llamafu llamafu, const LlamafuToken* tokens, i
 }
 
 LlamafuError llamafu_token_to_piece(Llamafu llamafu, LlamafuToken token, char** out_piece) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !out_piece) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -1060,6 +1552,10 @@ LlamafuError llamafu_token_to_piece(Llamafu llamafu, LlamafuToken token, char** 
 
 // Token information functions
 float llamafu_token_get_score(Llamafu llamafu, LlamafuToken token) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return 0.0f;
+    }
     if (!llamafu) {
         return 0.0f;
     }
@@ -1073,6 +1569,10 @@ float llamafu_token_get_score(Llamafu llamafu, LlamafuToken token) {
 }
 
 int32_t llamafu_token_get_attr(Llamafu llamafu, LlamafuToken token) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return 0;
     }
@@ -1086,6 +1586,10 @@ int32_t llamafu_token_get_attr(Llamafu llamafu, LlamafuToken token) {
 }
 
 bool llamafu_token_is_eog(Llamafu llamafu, LlamafuToken token) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return false;
+    }
     if (!llamafu) {
         return false;
     }
@@ -1099,6 +1603,10 @@ bool llamafu_token_is_eog(Llamafu llamafu, LlamafuToken token) {
 }
 
 bool llamafu_token_is_control(Llamafu llamafu, LlamafuToken token) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return false;
+    }
     if (!llamafu) {
         return false;
     }
@@ -1113,6 +1621,10 @@ bool llamafu_token_is_control(Llamafu llamafu, LlamafuToken token) {
 
 // Special token functions
 LlamafuToken llamafu_token_bos(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1126,6 +1638,10 @@ LlamafuToken llamafu_token_bos(Llamafu llamafu) {
 }
 
 LlamafuToken llamafu_token_eos(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1139,6 +1655,10 @@ LlamafuToken llamafu_token_eos(Llamafu llamafu) {
 }
 
 LlamafuToken llamafu_token_eot(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1152,6 +1672,10 @@ LlamafuToken llamafu_token_eot(Llamafu llamafu) {
 }
 
 LlamafuToken llamafu_token_sep(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1165,6 +1689,10 @@ LlamafuToken llamafu_token_sep(Llamafu llamafu) {
 }
 
 LlamafuToken llamafu_token_nl(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1178,6 +1706,10 @@ LlamafuToken llamafu_token_nl(Llamafu llamafu) {
 }
 
 LlamafuToken llamafu_token_pad(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1208,19 +1740,123 @@ void llamafu_free_embeddings(float* embeddings) {
     }
 }
 
-void llamafu_free(Llamafu llamafu) {
-    if (llamafu) {
-        // Cancel any in-flight streaming generation and wait for the worker
-        // to finish before freeing the model/context it is using.
-        if (llamafu->stream_active.load()) {
-            llamafu->stream_cancel_requested.store(true);
-            if (llamafu->stream_worker.joinable()) {
-                llamafu->stream_worker.join();
+LlamafuError llamafu_free_checked_ex(
+    Llamafu llamafu,
+    LlamafuReleaseStatus* out_status
+) {
+    if (!llamafu) {
+        return write_release_status(
+            out_status,
+            LLAMAFU_SUCCESS,
+            LLAMAFU_RELEASE_NONE,
+            false, false, false, false
+        );
+    }
+
+    // Claim the release transition before dereferencing the handle. A missing
+    // pointer is never dereferenced; a released or busy pointer is answered from
+    // the registry alone.
+    switch (claim_handle(llamafu)) {
+        case ClaimResult::missing:
+            return write_release_status(
+                out_status,
+                LLAMAFU_ERROR_UNKNOWN_HANDLE,
+                LLAMAFU_RELEASE_UNKNOWN,
+                false, false, false, false
+            );
+        case ClaimResult::already_released:
+            return write_release_status(
+                out_status,
+                LLAMAFU_SUCCESS,
+                LLAMAFU_RELEASE_ALREADY_RELEASED,
+                false, false, true, false
+            );
+        case ClaimResult::in_progress:
+            return write_release_status(
+                out_status,
+                LLAMAFU_ERROR_RELEASE_IN_PROGRESS,
+                LLAMAFU_RELEASE_DESTROYING,
+                false, false, false, false
+            );
+        case ClaimResult::busy:
+            // Another release still owns the transition. This is not a
+            // consuming outcome: the owner may yet restore the handle to live.
+            return write_release_status(
+                out_status,
+                LLAMAFU_ERROR_RELEASE_IN_PROGRESS,
+                LLAMAFU_RELEASE_BUSY,
+                false, false, false, false
+            );
+        case ClaimResult::claimed:
+            break;
+    }
+
+    // The claim blocks new leases. Wait for calls that already held one (start,
+    // cancel, read, streaming status) so teardown can never race a concurrent
+    // dereference of this handle.
+    if (!wait_for_handle_quiescence(llamafu)) {
+        restore_handle_live(llamafu);
+        return write_release_status(
+            out_status,
+            LLAMAFU_ERROR_RELEASE_IN_PROGRESS,
+            LLAMAFU_RELEASE_RETAINED,
+            false, false, false, true
+        );
+    }
+
+    bool join_attempted = false;
+    bool previous_joined = false;
+
+    try {
+        // Stop new work, cancel an in-flight stream, and reap the worker before
+        // freeing anything it can still access. The worker never takes
+        // stream_lifecycle_mtx, so joining under that lock is safe.
+        {
+            std::lock_guard<std::mutex> lifecycle_lock(llamafu->stream_lifecycle_mtx);
+
+            // Refuse to join the calling thread before changing any state. The
+            // handle remains fully usable and retryable from another thread.
+            if (llamafu->stream_worker.joinable() &&
+                llamafu->stream_worker.get_id() == std::this_thread::get_id()) {
+                restore_handle_live(llamafu);
+                return write_release_status(
+                    out_status,
+                    LLAMAFU_ERROR_INVALID_PARAM,
+                    LLAMAFU_RELEASE_RETAINED,
+                    false, false, false, true
+                );
             }
+
+            // Ask any running worker to stop. Do not close the handle yet: if
+            // the join fails, the caller retains a fully usable handle. The
+            // wake is mandatory: the worker may be blocked waiting for a
+            // backpressure credit that this consumer will never return.
+            llamafu->stream_cancel_requested.store(true);
+            llamafu->stream_state.wake_all();
+
+            if (llamafu->stream_worker.joinable()) {
+                join_attempted = true;
+                if (join_stream_worker_locked(llamafu) != StreamJoinResult::joined) {
+                    // The join is unproven, so the thread may still touch the
+                    // handle. Retain ownership and leave the join retryable.
+                    restore_handle_live(llamafu);
+                    return write_release_status(
+                        out_status,
+                        LLAMAFU_ERROR_UNKNOWN,
+                        LLAMAFU_RELEASE_RETAINED,
+                        true, false, false, true
+                    );
+                }
+                previous_joined = true;
+            }
+            // Only now is it safe to refuse future work on this handle.
+            llamafu->stream_closing.store(true);
             llamafu->stream_active.store(false);
-        } else if (llamafu->stream_worker.joinable()) {
-            llamafu->stream_worker.join();
         }
+
+        // Teardown is now irreversible. A concurrent or later release must see
+        // that the handle is no longer safely reusable or retryable.
+        mark_handle(llamafu, HandleState::consumed);
 
         // Free all loaded LoRA adapters
         for (auto& pair : llamafu->lora_adapters) {
@@ -1237,30 +1873,77 @@ void llamafu_free(Llamafu llamafu) {
         // Free CLIP contexts
         if (llamafu->clip_ctx_vision) {
             clip_free(llamafu->clip_ctx_vision);
+            llamafu->clip_ctx_vision = nullptr;
         }
         if (llamafu->clip_ctx_audio) {
             clip_free(llamafu->clip_ctx_audio);
+            llamafu->clip_ctx_audio = nullptr;
         }
 
-        // Clear image embeddings cache
+        // Clear image embeddings cache and any undrained stream tokens. The
+        // worker has been joined, so no producer can wait for a credit any
+        // more; clear() reconciles every outstanding credit.
         llamafu->image_embeddings_cache.clear();
+        llamafu->stream_state.clear();
 
         if (llamafu->ctx) {
             llama_free(llamafu->ctx);
+            llamafu->ctx = nullptr;
         }
         if (llamafu->model) {
             llama_model_free(llamafu->model);
+            llamafu->model = nullptr;
         }
 
-        delete llamafu;
-        llama_backend_free();
+        // The backend is process-wide: drop this handle's reference only. The
+        // last release frees it, so a replacement model loaded before this one
+        // was released keeps working.
+        backend_lifetime().release();
+        mark_handle(llamafu, HandleState::released);
+        return write_release_status(
+            out_status,
+            LLAMAFU_SUCCESS,
+            LLAMAFU_RELEASE_RELEASED,
+            join_attempted, previous_joined, true, false
+        );
+    } catch (...) {
+        // Destruction may be partial. Report the join truth, but never report
+        // the handle as retained or released.
+        mark_handle(llamafu, HandleState::consumed);
+        // Drop the backend reference only when every backend-owning resource
+        // was already freed. Otherwise the reference stays held so the backend
+        // is never torn down under a partially destroyed model; the consumed
+        // handle is quarantined and never retried.
+        if (!llamafu->model && !llamafu->ctx) {
+            backend_lifetime().release();
+        }
+        return write_release_status(
+            out_status,
+            LLAMAFU_ERROR_RELEASE_INCOMPLETE,
+            LLAMAFU_RELEASE_DESTROYING,
+            join_attempted, previous_joined, false, false
+        );
     }
+}
+
+LlamafuError llamafu_free_checked(Llamafu llamafu) {
+    return llamafu_free_checked_ex(llamafu, nullptr);
+}
+
+void llamafu_free(Llamafu llamafu) {
+    // Backwards-compatible void release: retain the handle when the join or the
+    // release cannot be proven.
+    (void)llamafu_free_checked_ex(llamafu, nullptr);
 }
 
 } // extern "C"
 
 // Context and memory management functions
 LlamafuMemory llamafu_get_memory(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return nullptr;
+    }
     if (!llamafu) {
         return nullptr;
     }
@@ -1379,6 +2062,10 @@ bool llamafu_memory_can_shift(LlamafuMemory memory) {
 }
 
 void llamafu_set_warmup(Llamafu llamafu, bool warmup) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return;
+    }
     if (!llamafu) {
         return;
     }
@@ -1391,6 +2078,10 @@ void llamafu_set_warmup(Llamafu llamafu, bool warmup) {
 }
 
 size_t llamafu_get_state_size(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return 0;
+    }
     if (!llamafu) {
         return 0;
     }
@@ -1403,6 +2094,10 @@ size_t llamafu_get_state_size(Llamafu llamafu) {
 }
 
 size_t llamafu_copy_state_data(Llamafu llamafu, uint8_t* dest) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return 0;
+    }
     if (!llamafu || !dest) {
         return 0;
     }
@@ -1415,6 +2110,10 @@ size_t llamafu_copy_state_data(Llamafu llamafu, uint8_t* dest) {
 }
 
 size_t llamafu_set_state_data(Llamafu llamafu, const uint8_t* src) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return 0;
+    }
     if (!llamafu || !src) {
         return 0;
     }
@@ -1427,6 +2126,10 @@ size_t llamafu_set_state_data(Llamafu llamafu, const uint8_t* src) {
 }
 
 bool llamafu_load_session_file(Llamafu llamafu, const char* path_session, LlamafuToken* tokens_out, size_t n_token_capacity, size_t* n_token_count_out) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return false;
+    }
     if (!llamafu || !validate_string_param(path_session, "path_session") || !tokens_out || !n_token_count_out) {
         return false;
     }
@@ -1439,6 +2142,10 @@ bool llamafu_load_session_file(Llamafu llamafu, const char* path_session, Llamaf
 }
 
 bool llamafu_save_session_file(Llamafu llamafu, const char* path_session, const LlamafuToken* tokens, size_t n_token_count) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return false;
+    }
     if (!llamafu || !validate_string_param(path_session, "path_session") || !tokens) {
         return false;
     }
@@ -1453,6 +2160,10 @@ bool llamafu_save_session_file(Llamafu llamafu, const char* path_session, const 
 
 // Model introspection functions
 int32_t llamafu_model_n_ctx_train(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1465,6 +2176,10 @@ int32_t llamafu_model_n_ctx_train(Llamafu llamafu) {
 }
 
 int32_t llamafu_model_n_embd(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1477,6 +2192,10 @@ int32_t llamafu_model_n_embd(Llamafu llamafu) {
 }
 
 int32_t llamafu_model_n_layer(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1489,6 +2208,10 @@ int32_t llamafu_model_n_layer(Llamafu llamafu) {
 }
 
 int32_t llamafu_model_n_head(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1501,6 +2224,10 @@ int32_t llamafu_model_n_head(Llamafu llamafu) {
 }
 
 int32_t llamafu_model_n_head_kv(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1513,6 +2240,10 @@ int32_t llamafu_model_n_head_kv(Llamafu llamafu) {
 }
 
 int32_t llamafu_model_n_swa(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1525,6 +2256,10 @@ int32_t llamafu_model_n_swa(Llamafu llamafu) {
 }
 
 float llamafu_model_rope_freq_scale_train(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return 0.0f;
+    }
     if (!llamafu) {
         return 0.0f;
     }
@@ -1537,6 +2272,10 @@ float llamafu_model_rope_freq_scale_train(Llamafu llamafu) {
 }
 
 int32_t llamafu_model_rope_type(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1549,6 +2288,10 @@ int32_t llamafu_model_rope_type(Llamafu llamafu) {
 }
 
 uint64_t llamafu_model_size(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return 0;
+    }
     if (!llamafu) {
         return 0;
     }
@@ -1561,6 +2304,10 @@ uint64_t llamafu_model_size(Llamafu llamafu) {
 }
 
 uint64_t llamafu_model_n_params(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return 0;
+    }
     if (!llamafu) {
         return 0;
     }
@@ -1573,6 +2320,10 @@ uint64_t llamafu_model_n_params(Llamafu llamafu) {
 }
 
 bool llamafu_model_has_encoder(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return false;
+    }
     if (!llamafu) {
         return false;
     }
@@ -1585,6 +2336,10 @@ bool llamafu_model_has_encoder(Llamafu llamafu) {
 }
 
 bool llamafu_model_has_decoder(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return false;
+    }
     if (!llamafu) {
         return false;
     }
@@ -1597,6 +2352,10 @@ bool llamafu_model_has_decoder(Llamafu llamafu) {
 }
 
 LlamafuToken llamafu_model_decoder_start_token(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1609,6 +2368,10 @@ LlamafuToken llamafu_model_decoder_start_token(Llamafu llamafu) {
 }
 
 bool llamafu_model_is_recurrent(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return false;
+    }
     if (!llamafu) {
         return false;
     }
@@ -1621,6 +2384,10 @@ bool llamafu_model_is_recurrent(Llamafu llamafu) {
 }
 
 bool llamafu_model_is_diffusion(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return false;
+    }
     if (!llamafu) {
         return false;
     }
@@ -1633,6 +2400,10 @@ bool llamafu_model_is_diffusion(Llamafu llamafu) {
 }
 
 int32_t llamafu_model_desc(Llamafu llamafu, char* buf, size_t buf_size) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu || !buf || buf_size == 0) {
         return -1;
     }
@@ -1645,6 +2416,10 @@ int32_t llamafu_model_desc(Llamafu llamafu, char* buf, size_t buf_size) {
 }
 
 const char* llamafu_model_chat_template(Llamafu llamafu, const char* name) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return nullptr;
+    }
     if (!llamafu) {
         return nullptr;
     }
@@ -1658,6 +2433,10 @@ const char* llamafu_model_chat_template(Llamafu llamafu, const char* name) {
 
 // Model metadata functions
 int32_t llamafu_model_meta_count(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1670,6 +2449,10 @@ int32_t llamafu_model_meta_count(Llamafu llamafu) {
 }
 
 int32_t llamafu_model_meta_key_by_index(Llamafu llamafu, int32_t i, char* buf, size_t buf_size) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu || !buf || buf_size == 0 || i < 0) {
         return -1;
     }
@@ -1682,6 +2465,10 @@ int32_t llamafu_model_meta_key_by_index(Llamafu llamafu, int32_t i, char* buf, s
 }
 
 int32_t llamafu_model_meta_val_str_by_index(Llamafu llamafu, int32_t i, char* buf, size_t buf_size) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu || !buf || buf_size == 0 || i < 0) {
         return -1;
     }
@@ -1694,6 +2481,10 @@ int32_t llamafu_model_meta_val_str_by_index(Llamafu llamafu, int32_t i, char* bu
 }
 
 int32_t llamafu_model_meta_val_str(Llamafu llamafu, const char* key, char* buf, size_t buf_size) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu || !validate_string_param(key, "key") || !buf || buf_size == 0) {
         return -1;
     }
@@ -1707,6 +2498,10 @@ int32_t llamafu_model_meta_val_str(Llamafu llamafu, const char* key, char* buf, 
 
 // Vocabulary introspection
 int32_t llamafu_vocab_type(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1723,6 +2518,10 @@ int32_t llamafu_vocab_type(Llamafu llamafu) {
 }
 
 int32_t llamafu_vocab_n_tokens(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return -1;
+    }
     if (!llamafu) {
         return -1;
     }
@@ -1739,6 +2538,10 @@ int32_t llamafu_vocab_n_tokens(Llamafu llamafu) {
 }
 
 const char* llamafu_vocab_get_text(Llamafu llamafu, LlamafuToken token) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return nullptr;
+    }
     if (!llamafu) {
         return nullptr;
     }
@@ -1755,6 +2558,10 @@ const char* llamafu_vocab_get_text(Llamafu llamafu, LlamafuToken token) {
 }
 
 bool llamafu_vocab_get_add_bos(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return false;
+    }
     if (!llamafu) {
         return false;
     }
@@ -1771,6 +2578,10 @@ bool llamafu_vocab_get_add_bos(Llamafu llamafu) {
 }
 
 bool llamafu_vocab_get_add_eos(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return false;
+    }
     if (!llamafu) {
         return false;
     }
@@ -1788,6 +2599,10 @@ bool llamafu_vocab_get_add_eos(Llamafu llamafu) {
 
 // Advanced model introspection
 uint32_t llamafu_model_n_cls_out(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return 0;
+    }
     if (!llamafu) {
         return 0;
     }
@@ -1800,6 +2615,10 @@ uint32_t llamafu_model_n_cls_out(Llamafu llamafu) {
 }
 
 const char* llamafu_model_cls_label(Llamafu llamafu, uint32_t i) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return nullptr;
+    }
     if (!llamafu) {
         return nullptr;
     }
@@ -1814,6 +2633,10 @@ const char* llamafu_model_cls_label(Llamafu llamafu, uint32_t i) {
 
 // Text generation functions
 float* llamafu_get_logits(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return nullptr;
+    }
     if (!llamafu) {
         return nullptr;
     }
@@ -1826,6 +2649,10 @@ float* llamafu_get_logits(Llamafu llamafu) {
 }
 
 float* llamafu_get_logits_ith(Llamafu llamafu, int32_t i) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return nullptr;
+    }
     if (!llamafu || i < 0) {
         return nullptr;
     }
@@ -1839,6 +2666,10 @@ float* llamafu_get_logits_ith(Llamafu llamafu, int32_t i) {
 
 // Advanced text generation with sampling
 LlamafuError llamafu_generate_text(Llamafu llamafu, const char* prompt, LlamafuInferParams* params, char** out_result) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !validate_string_param(prompt, "prompt") || !params || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -1849,6 +2680,13 @@ LlamafuError llamafu_generate_text(Llamafu llamafu, const char* prompt, LlamafuI
         !validate_numeric_param(params->top_k, 1, 200)) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
+
+    GenerationLock generation(llamafu, GenerationOwner::completion);
+    if (!generation.acquired()) {
+        return generation_conflict_error(generation.conflict());
+    }
+
+    *out_result = nullptr;
 
     try {
         // Tokenize prompt
@@ -1988,6 +2826,10 @@ LlamafuError llamafu_generate_text(Llamafu llamafu, const char* prompt, LlamafuI
 // Streaming text generation - stub implementation
 LlamafuError llamafu_generate_text_streaming(Llamafu llamafu, const char* prompt, LlamafuInferParams* params,
                                        void* callback, void* user_data) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     // Streaming not fully implemented yet
     (void)llamafu;
     (void)prompt;
@@ -1999,6 +2841,10 @@ LlamafuError llamafu_generate_text_streaming(Llamafu llamafu, const char* prompt
 
 // Simple completion with default parameters
 LlamafuError llamafu_complete_simple(Llamafu llamafu, const char* prompt, int32_t max_tokens, char** out_result) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !validate_string_param(prompt, "prompt") || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -2024,6 +2870,10 @@ LlamafuError llamafu_complete_simple(Llamafu llamafu, const char* prompt, int32_
 // =============================================================================
 
 LlamafuError llamafu_set_n_threads(Llamafu llamafu, int32_t n_threads, int32_t n_threads_batch) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -2041,6 +2891,10 @@ LlamafuError llamafu_set_n_threads(Llamafu llamafu, int32_t n_threads, int32_t n
 }
 
 LlamafuError llamafu_get_n_threads(Llamafu llamafu, int32_t* out_n_threads, int32_t* out_n_threads_batch) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !out_n_threads || !out_n_threads_batch) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -2055,6 +2909,10 @@ LlamafuError llamafu_get_n_threads(Llamafu llamafu, int32_t* out_n_threads, int3
 }
 
 LlamafuError llamafu_warmup(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -2080,6 +2938,10 @@ LlamafuError llamafu_warmup(Llamafu llamafu) {
 }
 
 LlamafuError llamafu_get_timings(Llamafu llamafu, LlamafuTimings* out_timings) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !out_timings) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -2101,6 +2963,10 @@ LlamafuError llamafu_get_timings(Llamafu llamafu, LlamafuTimings* out_timings) {
 }
 
 void llamafu_reset_timings(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return;
+    }
     if (llamafu) {
         // Simplified implementation - timing API not available in current llama.cpp
         // No-op for now
@@ -2108,6 +2974,10 @@ void llamafu_reset_timings(Llamafu llamafu) {
 }
 
 void llamafu_print_timings(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return;
+    }
     if (llamafu) {
         // Simplified implementation - timing API not available in current llama.cpp
         // No-op for now
@@ -2139,6 +3009,10 @@ LlamafuError llamafu_get_system_info(LlamafuSystemInfo* out_info) {
 }
 
 LlamafuError llamafu_bench_model(Llamafu llamafu, int32_t n_threads, int32_t n_predict, LlamafuBenchResult* out_result) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -2146,7 +3020,13 @@ LlamafuError llamafu_bench_model(Llamafu llamafu, int32_t n_threads, int32_t n_p
     if (!validate_numeric_param(n_threads, 1, 128) || !validate_numeric_param(n_predict, 1, 1024)) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
-    
+
+    // Benchmarking decodes into the shared context and changes thread settings.
+    GenerationLock generation(llamafu, GenerationOwner::completion);
+    if (!generation.acquired()) {
+        return generation_conflict_error(generation.conflict());
+    }
+
     try {
         // Save original thread count
         int32_t orig_threads = llama_n_threads(llamafu->ctx);
@@ -2184,6 +3064,11 @@ LlamafuError llamafu_bench_model(Llamafu llamafu, int32_t n_threads, int32_t n_p
         // Build sampler for generation benchmark
         llama_sampler* smpl = build_sampler_chain(0.0f, 40, 0.95f, 1.1f, 42); // Greedy for deterministic benchmark
         if (!smpl) {
+            llama_set_n_threads(llamafu->ctx, orig_threads, orig_threads_batch);
+            return LLAMAFU_ERROR_OUT_OF_MEMORY;
+        }
+        if (add_final_sampler(smpl, 0.0f, 42) != LLAMAFU_SUCCESS) {
+            llama_sampler_free(smpl);
             llama_set_n_threads(llamafu->ctx, orig_threads, orig_threads_batch);
             return LLAMAFU_ERROR_OUT_OF_MEMORY;
         }
@@ -2230,6 +3115,10 @@ LlamafuError llamafu_bench_model(Llamafu llamafu, int32_t n_threads, int32_t n_p
 }
 
 LlamafuError llamafu_set_abort_callback(Llamafu llamafu, LlamafuAbortCallback callback, void* user_data) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -2272,6 +3161,10 @@ LlamafuError llamafu_set_log_callback(LlamafuLogCallback callback, void* user_da
 }
 
 LlamafuError llamafu_get_memory_usage(Llamafu llamafu, LlamafuMemoryUsage* out_usage) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !out_usage) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -2718,6 +3611,10 @@ static LlamafuError initialize_clip_context(Llamafu llamafu, const char* mmproj_
 }
 
 LlamafuError llamafu_image_process(Llamafu llamafu, const LlamafuMediaInput* input, LlamafuImageProcessResult* out_result) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !input || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -2847,6 +3744,10 @@ LlamafuError llamafu_image_process(Llamafu llamafu, const LlamafuMediaInput* inp
 
 LlamafuError llamafu_image_batch_process(Llamafu llamafu, const LlamafuMediaBatch* batch, 
                                         LlamafuImageProcessResult** out_results, size_t* out_n_results) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !batch || !out_results || !out_n_results) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -2998,6 +3899,10 @@ LlamafuImageFormat llamafu_image_detect_format_from_path(const char* file_path) 
 // =============================================================================
 
 LlamafuError llamafu_multimodal_complete_enhanced(Llamafu llamafu, LlamafuMultimodalInferParams* params, char** out_result) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !params || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -3087,6 +3992,10 @@ LlamafuError llamafu_multimodal_complete_enhanced(Llamafu llamafu, LlamafuMultim
 
 LlamafuError llamafu_multimodal_complete_streaming(Llamafu llamafu, LlamafuMultimodalInferParams* params, 
                                                   LlamafuStreamCallback callback, void* user_data) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !params || !callback) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -3109,6 +4018,10 @@ LlamafuError llamafu_multimodal_complete_streaming(Llamafu llamafu, LlamafuMulti
 
 LlamafuError llamafu_chat_with_image_file(Llamafu llamafu, const char* prompt, const char* image_path, 
                                           int32_t max_tokens, char** out_result) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !validate_string_param(prompt, "prompt") || 
         !validate_string_param(image_path, "image_path") || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
@@ -3143,6 +4056,10 @@ LlamafuError llamafu_chat_with_image_file(Llamafu llamafu, const char* prompt, c
 
 LlamafuError llamafu_chat_with_image_base64(Llamafu llamafu, const char* prompt, const char* image_base64, 
                                            int32_t max_tokens, char** out_result) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !validate_string_param(prompt, "prompt") || 
         !validate_string_param(image_base64, "image_base64") || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
@@ -3177,6 +4094,10 @@ LlamafuError llamafu_chat_with_image_base64(Llamafu llamafu, const char* prompt,
 
 LlamafuError llamafu_chat_with_multiple_images(Llamafu llamafu, const char* prompt, const char** image_paths, 
                                               size_t n_images, int32_t max_tokens, char** out_result) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !validate_string_param(prompt, "prompt") || !image_paths || n_images == 0 || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -3221,6 +4142,10 @@ LlamafuError llamafu_chat_with_multiple_images(Llamafu llamafu, const char* prom
 
 LlamafuError llamafu_get_image_requirements(Llamafu llamafu, int32_t* out_max_width, int32_t* out_max_height, 
                                            int32_t* out_preferred_size, bool* out_requires_square) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !out_max_width || !out_max_height || !out_preferred_size || !out_requires_square) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -3543,6 +4468,10 @@ static bool parse_tool_call(const std::string& json, LlamafuToolCall* call) {
 
 LlamafuError llamafu_generate_tool_call(Llamafu llamafu, const LlamafuToolCallParams* params,
                                         LlamafuToolCall** out_calls, size_t* out_n_calls) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !params || !out_calls || !out_n_calls) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -3626,6 +4555,10 @@ LlamafuError llamafu_generate_tool_call(Llamafu llamafu, const LlamafuToolCallPa
 LlamafuError llamafu_generate_tool_call_streaming(Llamafu llamafu, const LlamafuToolCallParams* params,
                                                   LlamafuStreamCallback callback, void* user_data,
                                                   LlamafuToolCall** out_calls, size_t* out_n_calls) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     // For now, use non-streaming and return result
     // Streaming will call back with tokens as they're generated
     return llamafu_generate_tool_call(llamafu, params, out_calls, out_n_calls);
@@ -3647,6 +4580,10 @@ void llamafu_free_tool_calls(LlamafuToolCall* calls, size_t n_calls) {
 // =============================================================================
 
 LlamafuError llamafu_generate_json(Llamafu llamafu, const LlamafuJsonParams* params, char** out_json) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !params || !out_json) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -3681,6 +4618,10 @@ LlamafuError llamafu_generate_json(Llamafu llamafu, const LlamafuJsonParams* par
 
 LlamafuError llamafu_generate_json_streaming(Llamafu llamafu, const LlamafuJsonParams* params,
                                              LlamafuStreamCallback callback, void* user_data) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !params || !callback) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -3776,6 +4717,10 @@ LlamafuError llamafu_json_validate(const char* json_string, const char* schema,
 extern "C" {
 
 void llamafu_kv_cache_clear(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return;
+    }
     if (!llamafu || !llamafu->ctx) {
         return;
     }
@@ -3783,6 +4728,10 @@ void llamafu_kv_cache_clear(Llamafu llamafu) {
 }
 
 void llamafu_kv_cache_seq_rm(Llamafu llamafu, int32_t seq_id, int32_t p0, int32_t p1) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return;
+    }
     if (!llamafu || !llamafu->ctx) {
         return;
     }
@@ -3790,6 +4739,10 @@ void llamafu_kv_cache_seq_rm(Llamafu llamafu, int32_t seq_id, int32_t p0, int32_
 }
 
 void llamafu_kv_cache_seq_cp(Llamafu llamafu, int32_t seq_id_src, int32_t seq_id_dst, int32_t p0, int32_t p1) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return;
+    }
     if (!llamafu || !llamafu->ctx) {
         return;
     }
@@ -3797,6 +4750,10 @@ void llamafu_kv_cache_seq_cp(Llamafu llamafu, int32_t seq_id_src, int32_t seq_id
 }
 
 void llamafu_kv_cache_seq_keep(Llamafu llamafu, int32_t seq_id) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return;
+    }
     if (!llamafu || !llamafu->ctx) {
         return;
     }
@@ -3807,11 +4764,12 @@ void llamafu_kv_cache_seq_keep(Llamafu llamafu, int32_t seq_id) {
 // Streaming Completion
 // =============================================================================
 
-LlamafuError llamafu_complete_stream(
+static LlamafuError complete_stream_impl(
     Llamafu llamafu,
     LlamafuInferParams* params,
     LlamafuStreamCallback callback,
-    void* user_data
+    void* user_data,
+    LlamafuStreamStartStatus* out_status
 ) {
     if (!llamafu || !params) {
         return LLAMAFU_ERROR_INVALID_PARAM;
@@ -3821,149 +4779,305 @@ LlamafuError llamafu_complete_stream(
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
 
-    // Check if a stream is already active
+    // Serialize start and final teardown. A completed or cancelled worker is
+    // joined before reuse so std::thread is never assigned over while joinable.
+    std::lock_guard<std::mutex> lifecycle_lock(llamafu->stream_lifecycle_mtx);
+    if (llamafu->stream_closing.load()) {
+        return LLAMAFU_ERROR_ABORTED;
+    }
+
+    // Refuse a second generation before joining: joining a running worker would
+    // block the caller for the whole remaining generation. The busy answer is
+    // immediate and the active generation's tokens stay untouched.
     if (llamafu->stream_active.load()) {
-        return LLAMAFU_ERROR_INVALID_PARAM;
-    }
-
-    // Reset stream state
-    {
-        std::lock_guard<std::mutex> lock(llamafu->stream_state.mtx);
-        while (!llamafu->stream_state.tokens.empty()) {
-            llamafu->stream_state.tokens.pop();
+        if (out_status) {
+            out_status->join_attempted = false;
+            out_status->pre_join_error = true;
         }
-        llamafu->stream_state.completed = false;
-        llamafu->stream_state.error = false;
+        return LLAMAFU_ERROR_STREAM_BUSY;
     }
 
-    // Copy params to heap so the worker thread can safely access them
-    LlamafuInferParams* params_copy = new LlamafuInferParams(*params);
-    params_copy->prompt = strdup(params->prompt);
+    // The join result is recorded the moment the join returns and is never
+    // cleared by a later failure, so a rejected start still proves the join.
+    const StreamJoinResult join = join_stream_worker_locked(llamafu);
+    if (out_status) {
+        out_status->join_attempted = join != StreamJoinResult::none;
+        out_status->pre_join_error = false;
+    }
+    if (join == StreamJoinResult::failed) {
+        // A join failure is not a malformed request: the previous worker is
+        // still joinable and its resources are intact.
+        return LLAMAFU_ERROR_JOIN_FAILED;
+    }
+    if (join == StreamJoinResult::joined && out_status) {
+        out_status->previous_joined = true;
+    }
+
+    if (!reset_stream_state_if_drained(llamafu)) {
+        // Never discard a previous generation's undrained tokens.
+        return LLAMAFU_ERROR_STREAM_NOT_DRAINED;
+    }
+
+    // Take the inference token before starting the worker. If a blocking
+    // completion still owns the context, reject this start with a distinct
+    // status instead of joining it or running concurrently. The token is
+    // released by this scope on every failure path; after thread creation it is
+    // transferred to the worker, which releases it when generation finishes.
+    GenerationLock generation(llamafu, GenerationOwner::stream);
+    if (!generation.acquired()) {
+        if (out_status) {
+            out_status->join_attempted = join != StreamJoinResult::none;
+            out_status->pre_join_error = true;
+        }
+        return generation_conflict_error(generation.conflict());
+    }
+
+    // Copy params to the heap so the worker has independent ownership. Pointer
+    // fields are deep-copied because the caller may free them as soon as this
+    // call returns (for example llamafu_complete_with_grammar_stream frees the
+    // grammar immediately).
+    LlamafuInferParams* params_copy = nullptr;
+    std::unique_ptr<LlamafuInferParams, InferParamsDeleter> params_owner;
+    try {
+        params_copy = new LlamafuInferParams(*params);
+        // Clear borrowed pointers before handing ownership to the deleter.
+        params_copy->prompt = nullptr;
+        params_copy->grammar_str = nullptr;
+        params_copy->grammar_root = nullptr;
+        params_owner.reset(params_copy);
+
+        params_copy->prompt = strdup(params->prompt);
+        params_copy->grammar_str =
+            params->grammar_str ? strdup(params->grammar_str) : nullptr;
+        params_copy->grammar_root =
+            params->grammar_root ? strdup(params->grammar_root) : nullptr;
+        if (!params_copy->prompt ||
+            (params->grammar_str && !params_copy->grammar_str) ||
+            (params->grammar_root && !params_copy->grammar_root)) {
+            return LLAMAFU_ERROR_OUT_OF_MEMORY;
+        }
+    } catch (...) {
+        return LLAMAFU_ERROR_OUT_OF_MEMORY;
+    }
 
     llamafu->stream_cancel_requested.store(false);
     llamafu->stream_active.store(true);
 
-    // Run generation on a background thread
-    llamafu->stream_worker = std::thread([llamafu, params_copy]() {
-        stopStrReset();
-        const std::string prompt_str(params_copy->prompt);
+    // Run generation on a background thread. Ownership of params_copy moves to
+    // the worker; if thread creation fails, params_owner cleans it up.
+    try {
+        const uint64_t generation_ticket = generation.ticket();
+        llamafu->stream_worker = std::thread(
+            [llamafu, params_copy, callback, user_data, generation_ticket]() {
+            // Owns the exact inference ticket acquired by the start call.
+            // Declared outside the try so it is released on every exit path.
+            GenerationOwnership generation_ownership(
+                llamafu, generation_ticket);
+            // The entire body is inside try/catch: an exception in the
+            // prologue (prompt copy, stop-marker reset) must still publish a
+            // terminal state and clear stream_active instead of terminating
+            // the process through std::terminate.
+            try {
+                std::unique_ptr<LlamafuInferParams, InferParamsDeleter> owned_params(params_copy);
+                stopStrReset(llamafu);
+                const std::string prompt_str(params_copy->prompt);
 
-        auto push_token = [llamafu](const std::string& token) {
-            std::lock_guard<std::mutex> lock(llamafu->stream_state.mtx);
-            llamafu->stream_state.tokens.push(token);
-        };
+                const llama_vocab* vocab = llama_model_get_vocab(llamafu->model);
+                const int32_t text_len = static_cast<int32_t>(prompt_str.length());
+                const int32_t n_tokens_max = text_len + 16;
+                std::vector<llama_token> tokens(n_tokens_max);
 
-        try {
-            const llama_vocab* vocab = llama_model_get_vocab(llamafu->model);
-            const int32_t text_len = static_cast<int32_t>(prompt_str.length());
-            const int32_t n_tokens_max = text_len + 16;
-            std::vector<llama_token> tokens(n_tokens_max);
+                const int32_t n_tokens = llama_tokenize(vocab, prompt_str.c_str(), text_len, tokens.data(), n_tokens_max, true, true);
+                if (n_tokens < 0) {
+                    finish_stream(llamafu, LLAMAFU_ERROR_TOKENIZATION_FAILED);
+                    return;
+                }
+                tokens.resize(n_tokens);
 
-            const int32_t n_tokens = llama_tokenize(vocab, prompt_str.c_str(), text_len, tokens.data(), n_tokens_max, true, true);
-            if (n_tokens < 0) {
-                llamafu->stream_state.error = true;
-                llamafu->stream_state.completed = true;
-                free((void*)params_copy->prompt);
-                delete params_copy;
-                llamafu->stream_active.store(false);
-                return;
+                if (tokens.empty()) {
+                    finish_stream(llamafu, LLAMAFU_ERROR_TOKENIZATION_FAILED);
+                    return;
+                }
+
+                llama_memory_clear(llama_get_memory(llamafu->ctx), false);
+
+                if (llama_decode(llamafu->ctx, llama_batch_get_one(tokens.data(), tokens.size())) != 0) {
+                    finish_stream(llamafu, LLAMAFU_ERROR_DECODE_FAILED);
+                    return;
+                }
+
+                float temperature = params_copy->temperature > 0.0f ? params_copy->temperature : 0.8f;
+                int32_t top_k = params_copy->top_k > 0 ? params_copy->top_k : 40;
+                float top_p = params_copy->top_p > 0.0f ? params_copy->top_p : 0.95f;
+                float repeat_penalty = params_copy->repeat_penalty > 0.0f ? params_copy->repeat_penalty : 1.1f;
+                uint32_t seed = params_copy->seed > 0 ? params_copy->seed : 42;
+
+                llama_sampler* smpl = build_sampler_chain(temperature, top_k, top_p, repeat_penalty, seed);
+                if (!smpl) {
+                    finish_stream(llamafu, LLAMAFU_ERROR_OUT_OF_MEMORY);
+                    return;
+                }
+                std::unique_ptr<llama_sampler, void (*)(llama_sampler*)> sampler(
+                    smpl, llama_sampler_free);
+
+                // The grammar strings in params_copy belong to this worker for
+                // the whole generation. They were deep-copied before the thread
+                // was created, so the caller may free its originals as soon as
+                // the start call returns.
+                const LlamafuError grammar_result = add_grammar_sampler(
+                    smpl, vocab, params_copy->grammar_str,
+                    params_copy->grammar_root);
+                if (grammar_result != LLAMAFU_SUCCESS) {
+                    finish_stream(llamafu, grammar_result);
+                    return;
+                }
+
+                // Grammar must be followed by the terminal selector.
+                const LlamafuError final_result = add_final_sampler(smpl, temperature, seed);
+                if (final_result != LLAMAFU_SUCCESS) {
+                    finish_stream(llamafu, final_result);
+                    return;
+                }
+
+                const int32_t max_tokens = params_copy->max_tokens > 0 ? params_copy->max_tokens : 256;
+                int32_t n_cur = static_cast<int32_t>(tokens.size());
+                const int32_t n_ctx = llama_n_ctx(llamafu->ctx);
+
+                for (int32_t i = 0; i < max_tokens; i++) {
+                    if (llamafu->stream_cancel_requested.load()) {
+                        break;
+                    }
+                    if (llamafu->abort_callback && llamafu->abort_callback(llamafu->abort_callback_data)) {
+                        break;
+                    }
+
+                    llama_token new_token = llama_sampler_sample(sampler.get(), llamafu->ctx, -1);
+
+                    if (llama_vocab_is_eog(vocab, new_token)) {
+                        break;
+                    }
+
+                    char piece[256] = {0};
+                    int32_t n = llama_token_to_piece(vocab, new_token, piece, sizeof(piece) - 1, 0, true);
+                    if (n < 0) {
+                        n = 0;
+                    }
+                    piece[n] = '\0';
+
+                    // Detect model-specific end-of-turn markers so generation stops
+                    // at a turn boundary instead of leaking into the next turn.
+                    if (stopStrMatch(llamafu, piece, n)) {
+                        break;
+                    }
+
+                    const StreamPushResult push_result =
+                        push_stream_token(llamafu, std::string(piece, n));
+                    if (push_result != StreamPushResult::queued) {
+                        // Backpressure outcome: cancellation ends the
+                        // generation normally (the consumer is gone), while a
+                        // stalled consumer or an impossible piece is published
+                        // as a truthful bounded failure. Pieces already queued
+                        // are preserved and delivered first.
+                        finish_stream(
+                            llamafu,
+                            push_result == StreamPushResult::cancelled
+                                ? LLAMAFU_SUCCESS
+                                : push_result == StreamPushResult::stalled
+                                    ? LLAMAFU_ERROR_STREAM_STALLED
+                                    : LLAMAFU_ERROR_STREAM_QUEUE_FULL);
+                        return;
+                    }
+
+                    if (callback) {
+                        callback(piece, user_data);
+                    }
+
+                    llama_sampler_accept(sampler.get(), new_token);
+
+                    if (n_cur >= n_ctx - 1) {
+                        break;
+                    }
+
+                    if (llama_decode(llamafu->ctx, llama_batch_get_one(&new_token, 1)) != 0) {
+                        finish_stream(llamafu, LLAMAFU_ERROR_DECODE_FAILED);
+                        return;
+                    }
+
+                    n_cur++;
+                }
+
+                finish_stream(llamafu, LLAMAFU_SUCCESS);
+            } catch (...) {
+                finish_stream(llamafu, LLAMAFU_ERROR_UNKNOWN);
             }
-            tokens.resize(n_tokens);
+        });
+        // The worker now owns the inference token. Do this before any other
+        // statement so this scope can never release a token the worker owns.
+        generation.relinquish();
+    } catch (...) {
+        finish_stream(llamafu, LLAMAFU_ERROR_OUT_OF_MEMORY);
+        return LLAMAFU_ERROR_OUT_OF_MEMORY;
+    }
 
-            if (tokens.empty()) {
-                llamafu->stream_state.error = true;
-                llamafu->stream_state.completed = true;
-                free((void*)params_copy->prompt);
-                delete params_copy;
-                llamafu->stream_active.store(false);
-                return;
-            }
-
-            llama_memory_clear(llama_get_memory(llamafu->ctx), false);
-
-            if (llama_decode(llamafu->ctx, llama_batch_get_one(tokens.data(), tokens.size())) != 0) {
-                llamafu->stream_state.error = true;
-                llamafu->stream_state.completed = true;
-                free((void*)params_copy->prompt);
-                delete params_copy;
-                llamafu->stream_active.store(false);
-                return;
-            }
-
-            float temperature = params_copy->temperature > 0.0f ? params_copy->temperature : 0.8f;
-            int32_t top_k = params_copy->top_k > 0 ? params_copy->top_k : 40;
-            float top_p = params_copy->top_p > 0.0f ? params_copy->top_p : 0.95f;
-            float repeat_penalty = params_copy->repeat_penalty > 0.0f ? params_copy->repeat_penalty : 1.1f;
-            uint32_t seed = params_copy->seed > 0 ? params_copy->seed : 42;
-
-            llama_sampler* smpl = build_sampler_chain(temperature, top_k, top_p, repeat_penalty, seed);
-            if (!smpl) {
-                llamafu->stream_state.error = true;
-                llamafu->stream_state.completed = true;
-                free((void*)params_copy->prompt);
-                delete params_copy;
-                llamafu->stream_active.store(false);
-                return;
-            }
-
-            const int32_t max_tokens = params_copy->max_tokens > 0 ? params_copy->max_tokens : 256;
-            int32_t n_cur = static_cast<int32_t>(tokens.size());
-            const int32_t n_ctx = llama_n_ctx(llamafu->ctx);
-
-            for (int32_t i = 0; i < max_tokens; i++) {
-                if (llamafu->stream_cancel_requested.load()) {
-                    break;
-                }
-                if (llamafu->abort_callback && llamafu->abort_callback(llamafu->abort_callback_data)) {
-                    break;
-                }
-
-                llama_token new_token = llama_sampler_sample(smpl, llamafu->ctx, -1);
-
-                if (llama_vocab_is_eog(vocab, new_token)) {
-                    break;
-                }
-
-                char piece[256] = {0};
-                int32_t n = llama_token_to_piece(vocab, new_token, piece, sizeof(piece) - 1, 0, true);
-                if (n < 0) {
-                    n = 0;
-                }
-                piece[n] = '\0';
-
-                // Detect model-specific end-of-turn markers so generation stops
-                // at a turn boundary instead of leaking into the next turn.
-                if (stopStrMatch(piece, n)) {
-                    break;
-                }
-
-                push_token(std::string(piece, n));
-
-                llama_sampler_accept(smpl, new_token);
-
-                if (n_cur >= n_ctx - 1) {
-                    break;
-                }
-
-                if (llama_decode(llamafu->ctx, llama_batch_get_one(&new_token, 1)) != 0) {
-                    break;
-                }
-
-                n_cur++;
-            }
-
-            llama_sampler_free(smpl);
-        } catch (const std::exception& e) {
-            llamafu->stream_state.error = true;
-        }
-
-        llamafu->stream_state.completed = true;
-        free((void*)params_copy->prompt);
-        delete params_copy;
-        llamafu->stream_active.store(false);
-    });
-
+    params_owner.release();
+    if (out_status) {
+        out_status->started = true;
+    }
     return LLAMAFU_SUCCESS;
+}
+
+LlamafuError llamafu_complete_stream_ex(
+    Llamafu llamafu,
+    LlamafuInferParams* params,
+    LlamafuStreamCallback callback,
+    void* user_data,
+    LlamafuStreamStartStatus* out_status
+) {
+    if (out_status) {
+        out_status->error = LLAMAFU_SUCCESS;
+        out_status->join_attempted = false;
+        out_status->previous_joined = false;
+        out_status->started = false;
+        out_status->pre_join_error = true;
+    }
+
+    LlamafuError result = LLAMAFU_ERROR_UNKNOWN;
+
+    // Hold a lease for the whole call. A concurrent release flips the registry
+    // to `releasing` and waits for this call to finish before touching any
+    // resource, so the handle cannot be freed under us.
+    HandleLease lease(llamafu);
+    if (llamafu && !lease) {
+        if (out_status) {
+            out_status->error = LLAMAFU_ERROR_UNKNOWN_HANDLE;
+            out_status->pre_join_error = true;
+        }
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
+
+    try {
+        result = complete_stream_impl(
+            llamafu, params, callback, user_data, out_status);
+    } catch (...) {
+        // No C++ exception may cross the extern "C" boundary. Join information
+        // already written to out_status is preserved.
+        result = LLAMAFU_ERROR_UNKNOWN;
+    }
+
+    if (out_status) {
+        out_status->error = result;
+    }
+    return result;
+}
+
+LlamafuError llamafu_complete_stream(
+    Llamafu llamafu,
+    LlamafuInferParams* params,
+    LlamafuStreamCallback callback,
+    void* user_data
+) {
+    return llamafu_complete_stream_ex(
+        llamafu, params, callback, user_data, nullptr);
 }
 
 LlamafuError llamafu_read_stream_token(
@@ -3975,22 +5089,48 @@ LlamafuError llamafu_read_stream_token(
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
 
-    *out_token = nullptr;
-    *out_completed = llamafu->stream_state.completed.load();
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
 
-    std::lock_guard<std::mutex> lock(llamafu->stream_state.mtx);
-    if (!llamafu->stream_state.tokens.empty()) {
-        const std::string& token = llamafu->stream_state.tokens.front();
-        *out_token = static_cast<char*>(malloc(token.length() + 1));
-        if (*out_token) {
-            memcpy(*out_token, token.data(), token.length());
-            (*out_token)[token.length()] = '\0';
+    *out_token = nullptr;
+    *out_completed = false;
+
+    std::string token;
+    bool completed = false;
+    int error_code = 0;
+    const StreamReadResult read_result =
+        llamafu->stream_state.read(token, completed, error_code);
+
+    if (read_result == StreamReadResult::token) {
+        char* copy = static_cast<char*>(malloc(token.length() + 1));
+        if (!copy) {
+            return LLAMAFU_ERROR_OUT_OF_MEMORY;
         }
-        llamafu->stream_state.tokens.pop();
+        memcpy(copy, token.data(), token.length());
+        copy[token.length()] = '\0';
+        *out_token = copy;
+        // Do not report completion on an error path until the reader has seen
+        // the error on a subsequent call. On success, the last token may carry
+        // completion because the queue is now empty.
+        *out_completed = completed;
         return LLAMAFU_SUCCESS;
     }
 
-    return llamafu->stream_state.completed.load() ? LLAMAFU_ERROR_ABORTED : LLAMAFU_ERROR_UNKNOWN;
+    if (read_result == StreamReadResult::failed) {
+        *out_completed = true;
+        return static_cast<LlamafuError>(error_code);
+    }
+
+    *out_completed = completed;
+    if (read_result == StreamReadResult::completed) {
+        // Normal completion sentinel: pieces were delivered and the generation
+        // succeeded. Preserves the historical read contract used by Dart.
+        return LLAMAFU_ERROR_ABORTED;
+    }
+
+    return LLAMAFU_ERROR_UNKNOWN;
 }
 
 LlamafuError llamafu_cancel_stream(Llamafu llamafu) {
@@ -3998,21 +5138,28 @@ LlamafuError llamafu_cancel_stream(Llamafu llamafu) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
 
-    if (!llamafu->stream_active.load()) {
-        return LLAMAFU_SUCCESS;
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
     }
 
+    // Request-only: publish cancellation without joining the worker. The
+    // worker observes this between inference steps and publishes completion;
+    // the next start or free reaps it once it is safe to do so.
     llamafu->stream_cancel_requested.store(true);
-
-    if (llamafu->stream_worker.joinable()) {
-        llamafu->stream_worker.join();
-    }
-
+    // Wake a producer that is waiting for a backpressure credit. Without this
+    // the worker could stay blocked on a full window while the consumer has
+    // already gone away.
+    llamafu->stream_state.wake_all();
     return LLAMAFU_SUCCESS;
 }
 
 bool llamafu_is_streaming(Llamafu llamafu) {
     if (!llamafu) {
+        return false;
+    }
+    HandleLease lease(llamafu);
+    if (!lease) {
         return false;
     }
     return llamafu->stream_active.load();
@@ -4025,8 +5172,14 @@ LlamafuError llamafu_complete_with_grammar_stream(
     LlamafuStreamCallback callback,
     void* user_data
 ) {
-    // For now, just use the non-grammar streaming
-    // TODO: Add proper grammar support
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
+    // Deprecated opaque handle: grammar is taken from params->grammar_str /
+    // params->grammar_root and applied by the streaming worker. The extra
+    // argument is accepted for ABI compatibility and never dereferenced.
+    (void)grammar_params;
     return llamafu_complete_stream(llamafu, params, callback, user_data);
 }
 
@@ -4036,6 +5189,10 @@ LlamafuError llamafu_multimodal_complete_stream(
     LlamafuStreamCallback callback,
     void* user_data
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !params || !callback) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4049,6 +5206,10 @@ LlamafuError llamafu_multimodal_complete_stream(
 // =============================================================================
 
 LlamafuError llamafu_lora_adapter_init(Llamafu llamafu, const char* lora_path, LlamafuLoraAdapter* out_adapter) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !lora_path || !out_adapter) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4057,6 +5218,10 @@ LlamafuError llamafu_lora_adapter_init(Llamafu llamafu, const char* lora_path, L
 }
 
 LlamafuError llamafu_lora_adapter_apply(Llamafu llamafu, LlamafuLoraAdapter adapter, float scale) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !adapter) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4064,6 +5229,10 @@ LlamafuError llamafu_lora_adapter_apply(Llamafu llamafu, LlamafuLoraAdapter adap
 }
 
 LlamafuError llamafu_lora_adapter_remove(Llamafu llamafu, LlamafuLoraAdapter adapter) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !adapter) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4071,6 +5240,10 @@ LlamafuError llamafu_lora_adapter_remove(Llamafu llamafu, LlamafuLoraAdapter ada
 }
 
 LlamafuError llamafu_lora_adapter_clear_all(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4106,8 +5279,16 @@ void llamafu_batch_clear(LlamafuBatch batch) {
 }
 
 LlamafuError llamafu_decode(Llamafu llamafu, LlamafuBatch batch) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !batch) {
         return LLAMAFU_ERROR_INVALID_PARAM;
+    }
+    GenerationLock generation(llamafu, GenerationOwner::completion);
+    if (!generation.acquired()) {
+        return generation_conflict_error(generation.conflict());
     }
     int result = llama_decode(llamafu->ctx, batch->batch);
     return result == 0 ? LLAMAFU_SUCCESS : LLAMAFU_ERROR_DECODE_FAILED;
@@ -4118,6 +5299,10 @@ LlamafuError llamafu_decode(Llamafu llamafu, LlamafuBatch batch) {
 // =============================================================================
 
 size_t llamafu_state_get_size(Llamafu llamafu) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return 0;
+    }
     if (!llamafu || !llamafu->ctx) {
         return 0;
     }
@@ -4125,6 +5310,10 @@ size_t llamafu_state_get_size(Llamafu llamafu) {
 }
 
 LlamafuError llamafu_state_save_file(Llamafu llamafu, const char* path) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !llamafu->ctx || !path) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4134,6 +5323,10 @@ LlamafuError llamafu_state_save_file(Llamafu llamafu, const char* path) {
 }
 
 LlamafuError llamafu_state_load_file(Llamafu llamafu, const char* path) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !llamafu->ctx || !path) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4190,6 +5383,10 @@ LlamafuError llamafu_chat_apply_template(
     bool add_ass,
     char** out_formatted
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !out_formatted) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4259,6 +5456,10 @@ LlamafuError llamafu_chat_session_create(
     const char* system_prompt,
     void** out_session
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !out_session) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4395,6 +5596,10 @@ LlamafuError llamafu_get_lora_adapter_info(
     LlamafuLoraAdapter adapter,
     LlamafuLoraAdapterInfo* out_info
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !adapter || !out_info) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4407,6 +5612,10 @@ LlamafuError llamafu_list_lora_adapters(
     LlamafuLoraAdapterInfo** out_adapters,
     size_t* out_n_adapters
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !out_adapters || !out_n_adapters) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4421,6 +5630,10 @@ LlamafuError llamafu_validate_lora_compatibility(
     bool* out_is_compatible,
     char** out_error_message
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !lora_path || !out_is_compatible) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4443,6 +5656,10 @@ LlamafuError llamafu_validate_lora_compatibility(
 // =============================================================================
 
 LlamafuError llamafu_get_perf_stats(Llamafu llamafu, LlamafuPerfStats* out_stats) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !out_stats) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4479,6 +5696,10 @@ LlamafuError llamafu_analyze_sentiment(
     float* out_negative_score,
     float* out_neutral_score
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !text || !out_positive_score || !out_negative_score || !out_neutral_score) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4537,6 +5758,10 @@ LlamafuError llamafu_detect_language(
     char** out_language_code,
     float* out_confidence
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !text || !out_language_code) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4600,6 +5825,10 @@ LlamafuError llamafu_extract_keywords(
     int32_t max_keywords,
     char** out_keywords_json
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !text || !out_keywords_json) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4672,6 +5901,10 @@ LlamafuError llamafu_text_summarize(
     const char* style,
     char** out_summary
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !text || !out_summary) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4715,6 +5948,10 @@ LlamafuError llamafu_audio_process(
     const LlamafuMediaInput* input,
     LlamafuAudioProcessResult* out_result
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !input || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }
@@ -4772,6 +6009,10 @@ LlamafuError llamafu_generate_structured(
     const LlamafuStructuredOutput* output_config,
     char** out_result
 ) {
+    HandleLease lease(llamafu);
+    if (!lease) {
+        return LLAMAFU_ERROR_UNKNOWN_HANDLE;
+    }
     if (!llamafu || !prompt || !out_result) {
         return LLAMAFU_ERROR_INVALID_PARAM;
     }

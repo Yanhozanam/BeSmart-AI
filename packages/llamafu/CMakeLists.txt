@@ -56,24 +56,69 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib/${PLATFORM_NAME}/${AR
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib/${PLATFORM_NAME}/${ARCH_NAME})
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/${PLATFORM_NAME}/${ARCH_NAME})
 
-# Initialize llama.cpp submodule if not present
-if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/CMakeLists.txt")
-    find_package(Git REQUIRED)
-    message(STATUS "Initializing llama.cpp submodule...")
-    execute_process(
-        COMMAND ${GIT_EXECUTABLE} submodule update --init --recursive
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        RESULT_VARIABLE git_submodule_result
-    )
-    if(NOT git_submodule_result EQUAL "0")
-        message(FATAL_ERROR "git submodule update --init failed with ${git_submodule_result}")
+# ---------------------------------------------------------------------------
+# llama.cpp dependency contract
+#
+# One checkout serves both this desktop build and the Android/Gradle build:
+# `<repo>/llama.cpp`, pinned to the revision used by CI. This project does not
+# use a git submodule and never touches the network during configure.
+# ---------------------------------------------------------------------------
+set(LLAMAFU_LLAMA_CPP_PIN_FILE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../llama.cpp.pin")
+if(EXISTS "${LLAMAFU_LLAMA_CPP_PIN_FILE}")
+    file(STRINGS "${LLAMAFU_LLAMA_CPP_PIN_FILE}" LLAMAFU_LLAMA_CPP_COMMIT LIMIT_COUNT 1)
+    string(STRIP "${LLAMAFU_LLAMA_CPP_COMMIT}" LLAMAFU_LLAMA_CPP_COMMIT)
+endif()
+if(NOT LLAMAFU_LLAMA_CPP_COMMIT MATCHES "^[0-9a-f]+$")
+    message(FATAL_ERROR
+        "Invalid llama.cpp pin in ${LLAMAFU_LLAMA_CPP_PIN_FILE}. "
+        "Expected a lowercase hexadecimal commit hash.")
+endif()
+string(LENGTH "${LLAMAFU_LLAMA_CPP_COMMIT}" LLAMAFU_LLAMA_CPP_COMMIT_LENGTH)
+if(NOT LLAMAFU_LLAMA_CPP_COMMIT_LENGTH EQUAL 40)
+    message(FATAL_ERROR
+        "Invalid llama.cpp pin in ${LLAMAFU_LLAMA_CPP_PIN_FILE}. "
+        "Expected exactly 40 hexadecimal characters, got "
+        "${LLAMAFU_LLAMA_CPP_COMMIT_LENGTH}.")
+endif()
+
+if(NOT DEFINED LLAMA_CPP_DIR)
+    if(DEFINED ENV{LLAMA_CPP_DIR})
+        set(LLAMA_CPP_DIR $ENV{LLAMA_CPP_DIR})
+    else()
+        set(LLAMA_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../llama.cpp")
     endif()
 endif()
+get_filename_component(LLAMA_CPP_DIR "${LLAMA_CPP_DIR}" ABSOLUTE)
+
+if(NOT EXISTS "${LLAMA_CPP_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR
+        "llama.cpp not found at ${LLAMA_CPP_DIR}.\n"
+        "Clone the pinned revision to the repository root before building:\n"
+        "  git clone --depth 1 https://github.com/ggml-org/llama.cpp llama.cpp\n"
+        "  cd llama.cpp && git fetch --depth 1 origin ${LLAMAFU_LLAMA_CPP_COMMIT} "
+        "&& git checkout FETCH_HEAD && cd ..\n"
+        "Then set LLAMA_CPP_DIR (or -DLLAMA_CPP_DIR=<path>) if it lives elsewhere.")
+endif()
+
+foreach(required_source
+        "tools/mtmd/mtmd.cpp"
+        "tools/mtmd/models/qwen3vl.cpp")
+    if(NOT EXISTS "${LLAMA_CPP_DIR}/${required_source}")
+        message(FATAL_ERROR
+            "llama.cpp at ${LLAMA_CPP_DIR} is missing ${required_source}.\n"
+            "The build expects the pinned revision ${LLAMAFU_LLAMA_CPP_COMMIT}.")
+    endif()
+endforeach()
 
 # Configure llama.cpp build options
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "Build tests" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "Build examples" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "Build server" FORCE)
+set(LLAMA_BUILD_COMMON OFF CACHE BOOL "Build common" FORCE)
+set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "Build tools" FORCE)
+set(LLAMA_CURL OFF CACHE BOOL "Build curl" FORCE)
+set(GGML_LLAMAFILE OFF CACHE BOOL "Build llamafile" FORCE)
 set(LLAMA_STATIC ON CACHE BOOL "Build static library" FORCE)
 
 # Platform-specific configurations
@@ -112,7 +157,7 @@ if(LLAMAFU_ENABLE_OPENCL AND NOT IOS)
 endif()
 
 # Add llama.cpp as subdirectory
-add_subdirectory(llama.cpp)
+add_subdirectory(${LLAMA_CPP_DIR} llama.cpp)
 
 # Llamafu native library
 set(LLAMAFU_SOURCES
@@ -123,28 +168,30 @@ set(LLAMAFU_SOURCES
 # Add multimodal support for vision models (LLaVA, nanoLLaVA, etc.)
 # Includes CLIP for vision and audio preprocessing for Whisper-style models
 set(MTMD_SOURCES
-    llama.cpp/tools/mtmd/clip.cpp
-    llama.cpp/tools/mtmd/clip.h
-    llama.cpp/tools/mtmd/clip-impl.h
-    llama.cpp/tools/mtmd/mtmd-audio.cpp
-    llama.cpp/tools/mtmd/mtmd-audio.h
-    llama.cpp/tools/mtmd/mtmd-helper.cpp
-    llama.cpp/tools/mtmd/mtmd-helper.h
+    ${LLAMA_CPP_DIR}/tools/mtmd/clip.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/clip.h
+    ${LLAMA_CPP_DIR}/tools/mtmd/clip-impl.h
+    ${LLAMA_CPP_DIR}/tools/mtmd/mtmd.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/mtmd.h
+    ${LLAMA_CPP_DIR}/tools/mtmd/mtmd-audio.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/mtmd-audio.h
+    ${LLAMA_CPP_DIR}/tools/mtmd/mtmd-helper.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/mtmd-helper.h
     # Model-specific implementations
-    llama.cpp/tools/mtmd/models/models.h
-    llama.cpp/tools/mtmd/models/cogvlm.cpp
-    llama.cpp/tools/mtmd/models/conformer.cpp
-    llama.cpp/tools/mtmd/models/glm4v.cpp
-    llama.cpp/tools/mtmd/models/internvl.cpp
-    llama.cpp/tools/mtmd/models/kimivl.cpp
-    llama.cpp/tools/mtmd/models/llama4.cpp
-    llama.cpp/tools/mtmd/models/llava.cpp
-    llama.cpp/tools/mtmd/models/minicpmv.cpp
-    llama.cpp/tools/mtmd/models/pixtral.cpp
-    llama.cpp/tools/mtmd/models/qwen2vl.cpp
-    llama.cpp/tools/mtmd/models/qwen3vl.cpp
-    llama.cpp/tools/mtmd/models/siglip.cpp
-    llama.cpp/tools/mtmd/models/whisper-enc.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/models.h
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/cogvlm.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/conformer.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/glm4v.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/internvl.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/kimivl.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/llama4.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/llava.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/minicpmv.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/pixtral.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/qwen2vl.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/qwen3vl.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/siglip.cpp
+    ${LLAMA_CPP_DIR}/tools/mtmd/models/whisper-enc.cpp
 )
 
 # Create unified native static library
@@ -152,11 +199,11 @@ add_library(llamafu_native STATIC ${LLAMAFU_SOURCES} ${MTMD_SOURCES})
 
 # Include directories for static lib
 target_include_directories(llamafu_native PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/ggml/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/tools/mtmd
-    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/vendor
+    ${LLAMA_CPP_DIR}/include
+    ${LLAMA_CPP_DIR}/ggml/include
+    ${LLAMA_CPP_DIR}
+    ${LLAMA_CPP_DIR}/tools/mtmd
+    ${LLAMA_CPP_DIR}/vendor
 )
 
 # Link with llama.cpp
@@ -166,11 +213,11 @@ target_link_libraries(llamafu_native PRIVATE llama ggml)
 add_library(llamafu SHARED ${LLAMAFU_SOURCES} ${MTMD_SOURCES})
 
 target_include_directories(llamafu PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/ggml/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/tools/mtmd
-    ${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp/vendor
+    ${LLAMA_CPP_DIR}/include
+    ${LLAMA_CPP_DIR}/ggml/include
+    ${LLAMA_CPP_DIR}
+    ${LLAMA_CPP_DIR}/tools/mtmd
+    ${LLAMA_CPP_DIR}/vendor
 )
 
 target_link_libraries(llamafu PRIVATE llama ggml)

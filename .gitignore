@@ -24,3 +24,6 @@ android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
 llama.cpp/
 # Build artifacts
 packages/llamafu/android/.cxx/
+packages/llamafu/build/
+*.obj
+*.exe

@@ -43,12 +43,33 @@ jobs:
 
       - name: Clone llama.cpp (pinned commit)
         run: |
-          LLAMA_COMMIT="b96b82fc852b83ea6f58ffcdc264308f60f79211"
+          LLAMA_COMMIT="$(tr -d '[:space:]' < llama.cpp.pin)"
+          if [ "${#LLAMA_COMMIT}" -ne 40 ]; then
+            echo "llama.cpp.pin must contain one 40-character commit hash" >&2
+            exit 1
+          fi
           echo "Cloning llama.cpp (pinned to $LLAMA_COMMIT) to project root..."
           git clone --depth 1 https://github.com/ggml-org/llama.cpp llama.cpp
           cd llama.cpp
           git fetch --depth 1 origin "$LLAMA_COMMIT"
           git checkout FETCH_HEAD
+          ACTUAL_COMMIT="$(git rev-parse HEAD)"
+          if [ "$ACTUAL_COMMIT" != "$LLAMA_COMMIT" ]; then
+            echo "llama.cpp HEAD is $ACTUAL_COMMIT, expected pin $LLAMA_COMMIT" >&2
+            exit 1
+          fi
+          echo "llama.cpp HEAD verified: $ACTUAL_COMMIT"
+          for required_source in \
+            tools/mtmd/mtmd.cpp \
+            tools/mtmd/mtmd-audio.cpp \
+            tools/mtmd/mtmd-helper.cpp \
+            tools/mtmd/clip.cpp \
+            tools/mtmd/models/qwen3vl.cpp; do
+            if [ ! -f "$required_source" ]; then
+              echo "pinned llama.cpp is missing required source: $required_source" >&2
+              exit 1
+            fi
+          done
           cd -
           echo "LLAMA_CPP_DIR=$(pwd)/llama.cpp" >> $GITHUB_ENV
 
@@ -66,6 +87,69 @@ jobs:
 
       - name: Build release APKs (split per ABI)
         run: flutter build apk --release --split-per-abi
+
+      - name: Verify FFI exports in built libllamafu.so
+        run: |
+          set -euo pipefail
+          READELF="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          if [ ! -x "$READELF" ]; then
+            echo "llvm-readelf not found at $READELF" >&2
+            exit 1
+          fi
+          REQUIRED_SYMBOLS=(
+            llamafu_init
+            llamafu_complete
+            llamafu_complete_stream
+            llamafu_complete_stream_ex
+            llamafu_read_stream_token
+            llamafu_free_string
+            llamafu_free
+            llamafu_free_checked_ex
+            llamafu_cancel_stream
+            llamafu_is_streaming
+          )
+          WORK="$RUNNER_TEMP/ffi-symbol-check"
+          rm -rf "$WORK"
+          mkdir -p "$WORK"
+          shopt -s nullglob
+          CHECKED_ABIS=0
+          for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
+            echo "### Inspecting $apk"
+            unzip -o -q "$apk" 'lib/*/libllamafu.so' -d "$WORK"
+            libs=("$WORK"/lib/*/libllamafu.so)
+            if [ "${#libs[@]}" -eq 0 ]; then
+              echo "No libllamafu.so packaged in $apk" >&2
+              exit 1
+            fi
+            for lib in "${libs[@]}"; do
+              abi="$(basename "$(dirname "$lib")")"
+              echo "--- ABI: $abi"
+              echo "    path: $lib"
+              echo "    size: $(stat -c%s "$lib") bytes"
+              echo "    sha256: $(sha256sum "$lib" | cut -d' ' -f1)"
+              missing=0
+              for symbol in "${REQUIRED_SYMBOLS[@]}"; do
+                if "$READELF" --dyn-syms --wide "$lib" | awk -v s="$symbol" \
+                  '$8 == s && $7 != "UND" && $5 == "GLOBAL" && $6 == "DEFAULT" { found = 1 } END { exit(found ? 0 : 1) }'; then
+                  echo "    OK   $symbol"
+                else
+                  echo "    MISS $symbol" >&2
+                  missing=1
+                fi
+              done
+              if [ "$missing" -ne 0 ]; then
+                echo "Missing or non-exported FFI symbols for ABI $abi" >&2
+                exit 1
+              fi
+              CHECKED_ABIS=$((CHECKED_ABIS + 1))
+            done
+            rm -rf "$WORK"/lib
+          done
+          if [ "$CHECKED_ABIS" -eq 0 ]; then
+            echo "No release APK with libllamafu.so was found" >&2
+            exit 1
+          fi
+          echo "FFI export gate passed for $CHECKED_ABIS ABI(s)"
 
       - name: Upload arm64 APK (for phones)
         uses: actions/upload-artifact@v4

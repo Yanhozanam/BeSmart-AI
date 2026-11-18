@@ -66,6 +66,37 @@ typedef enum {
     LLAMAFU_ERROR_INVALID_DIMENSIONS = -34,
     LLAMAFU_ERROR_BATCH_PROCESS_FAILED = -35,
     LLAMAFU_ERROR_ABORTED = -36,
+
+    // Release lifecycle errors
+    LLAMAFU_ERROR_RELEASE_INCOMPLETE = -37,
+    LLAMAFU_ERROR_RELEASE_IN_PROGRESS = -38,
+    LLAMAFU_ERROR_UNKNOWN_HANDLE = -39,
+
+    // Streaming lifecycle errors
+    // A previous worker existed but could not be joined. Distinct from
+    // LLAMAFU_ERROR_INVALID_PARAM so callers never confuse a join failure with
+    // a malformed request.
+    LLAMAFU_ERROR_JOIN_FAILED = -40,
+    // A new generation was refused because the previous generation's tokens
+    // were not fully drained. Nothing was discarded.
+    LLAMAFU_ERROR_STREAM_NOT_DRAINED = -41,
+    // The native token queue reached its documented memory bound. The
+    // generation stops with this error instead of growing without limit.
+    LLAMAFU_ERROR_STREAM_QUEUE_FULL = -42,
+    // A new streaming generation was refused because the previous one is still
+    // running. The call returns immediately without joining or blocking; the
+    // caller may retry after the active generation completes or is cancelled.
+    LLAMAFU_ERROR_STREAM_BUSY = -43,
+    // A blocking completion was refused because another blocking completion is
+    // already using the shared context. Distinct from STREAM_BUSY so callers can
+    // tell which operation owns the context. Nothing was queued or started.
+    LLAMAFU_ERROR_COMPLETION_BUSY = -44,
+    // The consumer made no progress for
+    // LLAMAFU_STREAM_CREDIT_WAIT_TIMEOUT_MS while the producer was waiting for a
+    // backpressure credit. The generation stops instead of blocking the worker
+    // forever. Already-queued pieces are still delivered first. Distinct from
+    // QUEUE_FULL, which means a hard memory bound was exceeded.
+    LLAMAFU_ERROR_STREAM_STALLED = -45,
 } LlamafuError;
 
 // Model parameters - simplified for FFI compatibility
@@ -412,6 +443,12 @@ typedef struct {
 } LlamafuPerfStats;
 
 // Enhanced streaming callbacks
+//
+// `LlamafuStreamCallback` is invoked from the stream worker thread, once per
+// generated piece, while the piece is also queued for
+// `llamafu_read_stream_token`. The callback must not call back into the same
+// Llamafu handle and must keep `user_data` alive until the generation finishes
+// (the handle is released, or the next start joins the worker).
 typedef void (*LlamafuStreamCallback)(const char* token, void* user_data);
 typedef void (*LlamafuAudioStreamCallback)(const float* audio_data, size_t n_samples, int32_t sample_rate, void* user_data);
 typedef void (*LlamafuStructuredStreamCallback)(const char* json_chunk, bool is_complete, void* user_data);
@@ -464,8 +501,101 @@ LlamafuModelParams llamafu_model_default_params(void);
 LlamafuContextParams llamafu_context_default_params(void);
 
 // Model loading and management
+//
+// `llamafu_init` is the supported handle constructor and the symbol looked up
+// by the Dart FFI layer. The lower-level `llamafu_model_load` /
+// `llamafu_init_context` declarations below are legacy API surface that has no
+// implementation in llamafu.cpp; they are kept only until the header is pruned
+// or the split model/context path is implemented.
+LlamafuError llamafu_init(LlamafuModelParams* params, Llamafu* out_llamafu);
 LlamafuError llamafu_model_load(const char* path, LlamafuModelParams params, Llamafu* out_model);
 LlamafuError llamafu_init_context(Llamafu model, LlamafuContextParams params);
+
+// Truthful result of a release attempt.
+//
+// Join truth and release truth are reported separately so a successful join is
+// preserved even when a later teardown step fails.
+typedef enum {
+    // No handle was supplied; there is nothing to release.
+    LLAMAFU_RELEASE_NONE = 0,
+    // The handle is still owned by the caller. `error` explains why the release
+    // did not complete and a later call may retry. `retained` is true.
+    LLAMAFU_RELEASE_RETAINED = 1,
+    // The handle was fully released by this call. The pointer must never be used
+    // again. `released` is true.
+    LLAMAFU_RELEASE_RELEASED = 2,
+    // The handle had already been released by an earlier call. This is an
+    // idempotent success and never dereferences the pointer. `released` is true.
+    LLAMAFU_RELEASE_ALREADY_RELEASED = 3,
+    // Teardown started but did not complete. The handle is no longer safe to
+    // reuse or retry. Neither `released` nor `retained` is true.
+    LLAMAFU_RELEASE_DESTROYING = 4,
+    // The pointer was not created by llamafu_init. It is not dereferenced and no
+    // ownership is claimed.
+    LLAMAFU_RELEASE_UNKNOWN = 5,
+    // Another release still owns the transition and did not settle within
+    // LLAMAFU_RELEASE_WAIT_TIMEOUT_MS. The handle is not usable while the
+    // transition is in progress and is not known to be consumed: the owner may
+    // still release it or restore it to live. A later call is safe.
+    LLAMAFU_RELEASE_BUSY = 6,
+} LlamafuReleaseState;
+
+typedef struct LlamafuReleaseStatus {
+    LlamafuError error;         // Mirrors the return value.
+    LlamafuReleaseState state;  // One of the values above.
+    bool join_attempted;        // A joinable previous worker existed.
+    bool previous_joined;       // That worker was joined successfully.
+    bool released;              // The handle is fully released.
+    bool retained;              // The caller still owns a usable handle.
+} LlamafuReleaseStatus;
+
+// Releases the handle after joining its stream worker.
+//
+// `out_status` is written on every return path when non-null. It reports both
+// the join truth (`join_attempted`, `previous_joined`) and the release truth
+// (`state`, `released`, `retained`), so a successful join is never lost when a
+// later teardown step fails.
+//
+// A successful release never leaves the handle retryable and a failed release
+// never reports the handle as released. Released handles are quarantined so a
+// repeated or stale call cannot free memory twice; a repeated release reports
+// LLAMAFU_RELEASE_ALREADY_RELEASED.
+//
+// Concurrent releases are serialized by the registry. A call that finds another
+// release in progress waits (bounded by LLAMAFU_RELEASE_WAIT_TIMEOUT_MS) for
+// that owner to settle, then reports the owner's actual outcome:
+//   * released  -> LLAMAFU_RELEASE_ALREADY_RELEASED (idempotent success)
+//   * consumed  -> LLAMAFU_RELEASE_DESTROYING
+//   * live      -> this call claims and performs the release
+//   * timeout   -> LLAMAFU_RELEASE_BUSY (ownership still unresolved)
+// This prevents a waiter from discarding a handle that the first attempt
+// restored to live for a safe retry.
+//
+// A null handle is a no-op (LLAMAFU_RELEASE_NONE). Calling from the stream
+// worker itself cannot join that thread, so the handle is retained and
+// LLAMAFU_ERROR_INVALID_PARAM is returned. A join failure returns
+// LLAMAFU_ERROR_UNKNOWN with LLAMAFU_RELEASE_RETAINED. A teardown failure after
+// the join returns LLAMAFU_ERROR_RELEASE_INCOMPLETE with
+// LLAMAFU_RELEASE_DESTROYING and `previous_joined` still true. A pointer that
+// was not created by llamafu_init returns LLAMAFU_ERROR_UNKNOWN_HANDLE and is
+// never dereferenced.
+//
+// The wait for in-flight calls is bounded by
+// LLAMAFU_RELEASE_QUIESCE_TIMEOUT_MS. On timeout the handle is restored to
+// live, reported as RETAINED with LLAMAFU_ERROR_RELEASE_IN_PROGRESS, and no
+// teardown occurs, so a later retry is safe.
+LlamafuError llamafu_free_checked_ex(
+    Llamafu llamafu,
+    LlamafuReleaseStatus* out_status
+);
+
+// Compatibility wrapper. Equivalent to llamafu_free_checked_ex with a null
+// status.
+LlamafuError llamafu_free_checked(Llamafu llamafu);
+
+// Backwards-compatible void release. Equivalent to calling
+// llamafu_free_checked_ex and ignoring the result: the handle is retained when
+// the join or release cannot be proven.
 void llamafu_free(Llamafu llamafu);
 
 // Model information
@@ -709,6 +839,19 @@ LlamafuError llamafu_complete(
     char** out_result
 );
 
+// Truthful result of a stream start attempt.
+//
+// `previous_joined` is set immediately after a join returns and is never
+// cleared by a later failure, so callers can distinguish "joined, then failed
+// to start" from "never joined".
+typedef struct LlamafuStreamStartStatus {
+    LlamafuError error;
+    bool join_attempted;
+    bool previous_joined;
+    bool started;
+    bool pre_join_error;
+} LlamafuStreamStartStatus;
+
 LlamafuError llamafu_complete_stream(
     Llamafu llamafu,
     LlamafuInferParams* params,
@@ -716,11 +859,97 @@ LlamafuError llamafu_complete_stream(
     void* user_data
 );
 
+// Token queue bounds and production backpressure.
+//
+// Generated pieces are buffered in a per-handle queue until
+// llamafu_read_stream_token drains them. The producer is credit-limited, not
+// merely queue-limited:
+//
+//   LLAMAFU_STREAM_CREDIT_WINDOW   maximum unread pieces the worker may run
+//                                 ahead by (the backpressure window)
+//   LLAMAFU_STREAM_MAX_QUEUED_TOKENS  hard backstop (pieces)
+//   LLAMAFU_STREAM_MAX_QUEUED_BYTES   hard backstop (bytes of piece payload)
+//
+// A credit is consumed when a piece is enqueued and returned when the consumer
+// reads it (or when the queue is dropped on release). The worker waits for a
+// credit before generating the next piece, so the producer cannot outrun a
+// slow or paused consumer by more than the window. Credits are tied to actual
+// queue entries, so they cannot be duplicated and an acknowledgement can never
+// exceed delivered data.
+//
+// The hard bounds remain as a defensive backstop and are never reached in the
+// normal path (the window is smaller than both). A piece that alone exceeds
+// LLAMAFU_STREAM_MAX_QUEUED_BYTES is rejected with
+// LLAMAFU_ERROR_STREAM_QUEUE_FULL without waiting.
+//
+// Cancellation and release wake a producer that is waiting for credit, so a
+// blocked worker always terminates. If the consumer neither reads nor cancels,
+// the worker gives up after LLAMAFU_STREAM_CREDIT_WAIT_TIMEOUT_MS and publishes
+// LLAMAFU_ERROR_STREAM_STALLED. Terminal states are published independently of
+// the credit window, so completion and errors are never queued behind tokens.
+//
+// Worst-case native buffering (piece payload only):
+//   min(LLAMAFU_STREAM_CREDIT_WINDOW, LLAMAFU_STREAM_MAX_QUEUED_TOKENS) pieces
+//   and at most LLAMAFU_STREAM_MAX_QUEUED_BYTES bytes.
+// One additional piece is held by the worker between generation and enqueue.
+#define LLAMAFU_STREAM_CREDIT_WINDOW 64
+#define LLAMAFU_STREAM_MAX_QUEUED_TOKENS 4096
+#define LLAMAFU_STREAM_MAX_QUEUED_BYTES (1024u * 1024u)
+
+// A producer waiting for a credit gives up after this long without consumer
+// progress. Cancellation and release wake it immediately regardless of this
+// bound.
+#define LLAMAFU_STREAM_CREDIT_WAIT_TIMEOUT_MS 30000
+
+// Release waits at most this long for exported calls that acquired a handle
+// lease before the release began. A timeout returns LLAMAFU_RELEASE_RETAINED
+// (with LLAMAFU_ERROR_RELEASE_IN_PROGRESS) instead of blocking forever; the
+// caller may retry once the outstanding call returns. Teardown never starts
+// while a lease is still held.
+#define LLAMAFU_RELEASE_QUIESCE_TIMEOUT_MS 5000
+
+// A concurrent release waits at most this long for the call that already owns
+// the release transition to settle. It is intentionally longer than the
+// quiescence timeout so a waiter can observe whether the owner released,
+// consumed or restored the handle. A timeout reports LLAMAFU_RELEASE_BUSY:
+// ownership is still unresolved, so the handle is neither usable nor known to be
+// consumed.
+#define LLAMAFU_RELEASE_WAIT_TIMEOUT_MS 10000
+
+// Extended stream start that reports the previous-worker join truthfully,
+// independently of whether the new generation starts.
+//
+// `error` mirrors the return value. `join_attempted` is true when a joinable
+// previous worker existed when the call began. `previous_joined` is true only
+// when that worker was joined successfully; it is preserved even when a later
+// allocation, validation or thread-creation step fails. `started` is true only
+// when a new worker thread was created. `pre_join_error` is true when the call
+// failed before any join could be attempted.
+//
+// A join failure returns LLAMAFU_ERROR_JOIN_FAILED (not INVALID_PARAM) and
+// leaves the previous generation's tokens intact. A start that would discard
+// undrained tokens returns LLAMAFU_ERROR_STREAM_NOT_DRAINED. A start while a
+// previous generation is still running returns LLAMAFU_ERROR_STREAM_BUSY
+// immediately instead of blocking on a join.
+//
+// The status is written on every return path when `out_status` is non-null.
+// `out_status` may be null, in which case the call behaves exactly like
+// llamafu_complete_stream.
+LlamafuError llamafu_complete_stream_ex(
+    Llamafu llamafu,
+    LlamafuInferParams* params,
+    LlamafuStreamCallback callback,
+    void* user_data,
+    LlamafuStreamStartStatus* out_status
+);
+
 // Poll the stream for the next token.
 // Returns LLAMAFU_SUCCESS and allocates *out_token if a token is available.
-// Returns LLAMAFU_ERROR_ABORTED when the stream has completed (no more tokens).
-// Returns LLAMAFU_ERROR_UNKNOWN if the stream is still generating (no token yet).
-// *out_completed is set to true when generation is fully done.
+// Queued tokens are always delivered before a completion/error result. Once the
+// queue is empty and generation is done, returns LLAMAFU_ERROR_ABORTED for a
+// normal completion or the stored error code for a failed generation, with
+// *out_completed set to true. Returns LLAMAFU_ERROR_UNKNOWN while no token is
+// available and generation is still running.
 // The caller must free *out_token with llamafu_free_string.
 LlamafuError llamafu_read_stream_token(
     Llamafu llamafu,
@@ -728,7 +957,10 @@ LlamafuError llamafu_read_stream_token(
     bool* out_completed
 );
 
-// Cancel an in-progress streaming generation and wait for worker to finish.
+// Request cancellation of an in-progress streaming generation. Returns
+// without waiting for the worker; completion is published through
+// llamafu_read_stream_token and the worker is reaped by the next stream start
+// or llamafu_free.
 LlamafuError llamafu_cancel_stream(Llamafu llamafu);
 
 // Check if a streaming generation is currently active.
