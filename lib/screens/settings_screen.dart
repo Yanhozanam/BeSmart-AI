@@ -8,6 +8,7 @@ import '../services/model_service.dart';
 import '../services/device_info.dart';
 import '../services/storage_service.dart';
 import '../theme/app_colors.dart';
+import '../utils/size_formatter.dart';
 import 'download_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -169,7 +170,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final isSelected = _selectedTier == tier;
     final tierName = tier == ModelTier.lite ? 'Lite' : 'Standard';
     final modelName = tier == ModelTier.lite ? ModelConfig.liteModelName : ModelConfig.stdModelName;
-    final size = tier == ModelTier.lite ? '924 MB' : '3.17 GB';
+    final size = ModelConfig.displaySizeForTier(tier);
     final ramReq = tier == ModelTier.lite ? '3 GB+ RAM' : '4 GB+ RAM';
     final storageReq = tier == ModelTier.lite ? '1.5 GB+ storage' : '5 GB+ storage';
     final isActive = tier == provider.currentTier && provider.currentModel.status == ModelStatus.ready;
@@ -467,8 +468,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         content: Text(
           'Switch from $currentName to $tierName? This will delete the $currentName model '
-          '(${currentTier == ModelTier.lite ? '924 MB' : '3.17 GB'}) and download the $tierName model '
-          '(${tier == ModelTier.lite ? '924 MB' : '3.17 GB'}). You\'ll need to wait for the download.',
+          '(${ModelConfig.displaySizeForTier(currentTier)}) and download the $tierName model '
+          '(${ModelConfig.displaySizeForTier(tier)}). You\'ll need to wait for the download.',
           style: const TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
@@ -546,8 +547,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'Active Tier': tier.name,
       'Model Path': modelPath,
       'File Exists': exists.toString(),
-      'File Size': '$size bytes (${(size / 1048576).toStringAsFixed(1)} MB)',
-      'Expected Size': '${ModelConfig.expectedSizeBytesForTier(tier)} bytes (${(ModelConfig.expectedSizeBytesForTier(tier) / 1048576).toStringAsFixed(1)} MB)',
+      'File Size': '$size bytes (${formatModelSize(size)})',
+      'Expected Size': '${ModelConfig.expectedSizeBytesForTier(tier)} bytes '
+          '(${ModelConfig.displaySizeForTier(tier)})',
       'Matches Size': (exists && size >= ModelConfig.expectedSizeBytesForTier(tier) - 1024).toString(),
     };
   }

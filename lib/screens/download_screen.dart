@@ -5,6 +5,7 @@ import '../config/model_config.dart';
 import '../services/model_manager.dart'
     show ModelManager, ModelStatus, ModelInfo;
 import '../theme/app_colors.dart';
+import '../utils/size_formatter.dart';
 import 'chat_screen.dart';
 
 class DownloadScreen extends StatefulWidget {
@@ -174,11 +175,6 @@ class _DownloadScreenState extends State<DownloadScreen> {
     );
   }
 
-  String _formatMB(int bytes) {
-    final mb = bytes / (1024 * 1024);
-    return '${mb.toStringAsFixed(0)} MB';
-  }
-
   String _formatSpeed(int bytesPerSec) {
     if (bytesPerSec >= 1048576) {
       return '${(bytesPerSec / 1048576).toStringAsFixed(1)} MB/s';
@@ -218,7 +214,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
     final modelName = _currentTier == ModelTier.lite
         ? ModelConfig.liteModelName
         : ModelConfig.stdModelName;
-    final isLargeDownload = _currentTier == ModelTier.standard && _total > 2000000000;
+    final isLargeDownload = _currentTier == ModelTier.standard;
 
     return PopScope(
       canPop: !_isDownloading,
@@ -298,7 +294,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '${_formatMB(_received)} / ${_formatMB(_total)}',
+                    '${formatModelSize(_received)} / ${formatModelSize(_total)}',
                     style: const TextStyle(
                       fontSize: 14,
                       color: AppColors.textSecondary,
@@ -384,9 +380,10 @@ class _DownloadScreenState extends State<DownloadScreen> {
                 color: AppColors.warningBg,
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: const Text(
-                'Large download (~3 GB). WiFi strongly recommended.',
-                style: TextStyle(
+              child: Text(
+                'Large download (~${ModelConfig.displaySizeForTier(_currentTier)}). '
+                'WiFi strongly recommended.',
+                style: const TextStyle(
                   fontSize: 12,
                   color: AppColors.warningText,
                   fontWeight: FontWeight.w500,

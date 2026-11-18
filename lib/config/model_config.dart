@@ -1,4 +1,5 @@
 import 'package:path_provider/path_provider.dart';
+import '../utils/size_formatter.dart';
 
 enum ModelTier { lite, standard }
 
@@ -8,6 +9,7 @@ class ModelConfig {
   static const String liteDownloadUrl =
       'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q3_k_m.gguf';
   static const String liteFileName = 'qwen2.5-1.5b-instruct-q3_k_m.gguf';
+  // Verified from the download host (HTTP HEAD Content-Length).
   static const int liteExpectedSizeBytes = 924455968;
   static const int liteContextSize = 256;
   static const int liteMaxTokens = 150;
@@ -17,7 +19,8 @@ class ModelConfig {
   static const String stdDownloadUrl =
       'https://huggingface.co/bartowski/gemma-2-2b-it-GGUF/resolve/main/gemma-2-2b-it-Q4_K_M.gguf';
   static const String stdFileName = 'gemma-2-2b-it-Q4_K_M.gguf';
-  static const int stdExpectedSizeBytes = 1600000000;
+  // Verified from the download host (HTTP HEAD Content-Length).
+  static const int stdExpectedSizeBytes = 1708582752;
   static const int stdContextSize = 4096;
   static const int stdMaxTokens = 512;
 
@@ -35,6 +38,10 @@ class ModelConfig {
       tier == ModelTier.lite ? liteFileName : stdFileName;
   static int expectedSizeBytesForTier(ModelTier tier) =>
       tier == ModelTier.lite ? liteExpectedSizeBytes : stdExpectedSizeBytes;
+
+  /// The size text shown for [tier], derived from its catalog byte count.
+  static String displaySizeForTier(ModelTier tier) =>
+      formatModelSize(expectedSizeBytesForTier(tier));
   static int contextSizeForTier(ModelTier tier) =>
       tier == ModelTier.lite ? liteContextSize : stdContextSize;
   static int maxTokensForTier(ModelTier tier) =>

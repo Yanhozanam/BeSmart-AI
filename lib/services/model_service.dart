@@ -11,14 +11,12 @@ enum ModelSwitchOutcome { switched, alreadyActive, refusedGenerating, failed }
 
 class ModelInfo {
   final ModelTier tier;
-  final int sizeMB;
   final ModelStatus status;
   final double progress;
   final String? error;
 
   const ModelInfo({
     this.tier = ModelTier.standard,
-    this.sizeMB = 900,
     this.status = ModelStatus.notDownloaded,
     this.progress = 0.0,
     this.error,
@@ -26,22 +24,24 @@ class ModelInfo {
 
   ModelInfo copyWith({
     ModelTier? tier,
-    int? sizeMB,
     ModelStatus? status,
     double? progress,
     String? error,
   }) {
     return ModelInfo(
       tier: tier ?? this.tier,
-      sizeMB: sizeMB ?? this.sizeMB,
       status: status ?? this.status,
       progress: progress ?? this.progress,
       error: error ?? this.error,
     );
   }
 
+  /// Download size of the tier in decimal megabytes, from the catalog.
+  int get sizeMB => ModelConfig.expectedSizeBytesForTier(tier) ~/ (1000 * 1000);
+
   String get label =>
-      tier == ModelTier.lite ? 'Lite (924 MB)' : 'Standard (3.17 GB)';
+      '${tier == ModelTier.lite ? 'Lite' : 'Standard'} '
+      '(${ModelConfig.displaySizeForTier(tier)})';
 }
 
 class ModelService extends ChangeNotifier {
@@ -83,7 +83,6 @@ class ModelService extends ChangeNotifier {
       status: status,
       progress: info.progress,
       error: info.errorMessage,
-      sizeMB: info.tier == ModelTier.lite ? 924 : 3170,
     );
 
     if (!_progressController.isClosed) {

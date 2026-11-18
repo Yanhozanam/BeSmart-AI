@@ -129,8 +129,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       Expanded(
                         child: Text(
                           _selectedTier == ModelTier.lite
-                              ? '~925 MB download. WiFi recommended.'
-                              : '~3.2 GB download. WiFi strongly recommended.',
+                              ? '~${ModelConfig.displaySizeForTier(_selectedTier)} download. WiFi recommended.'
+                              : '~${ModelConfig.displaySizeForTier(_selectedTier)} download. WiFi strongly recommended.',
                           style: const TextStyle(fontSize: 13, color: AppColors.warningText),
                         ),
                       ),
@@ -454,7 +454,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       return _TierConfig(
         name: 'Lite',
         modelName: ModelConfig.liteModelName,
-        size: '924 MB',
+        size: ModelConfig.displaySizeForTier(ModelTier.lite),
         description: 'BeSmart Lite — Fast, lightweight',
         ramRequired: '3 GB+ RAM',
         storageRequired: '1.5 GB+ storage',
@@ -464,7 +464,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       return _TierConfig(
         name: 'Standard',
         modelName: ModelConfig.stdModelName,
-        size: '3.17 GB',
+        size: ModelConfig.displaySizeForTier(ModelTier.standard),
         description: 'BeSmart Standard — Smarter, better reasoning',
         ramRequired: '4 GB+ RAM',
         storageRequired: '5 GB+ storage',
