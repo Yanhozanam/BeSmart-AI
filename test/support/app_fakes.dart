@@ -131,7 +131,10 @@ class FakeStorageService implements StorageService {
 
 /// Deterministic service that records every prompt it is given.
 class RecordingLLMService implements LLMService {
-  RecordingLLMService({this.tokens = const <String>['answer']});
+  RecordingLLMService({
+    this.tokens = const <String>['answer'],
+    this.initializeError,
+  });
 
   final List<String> tokens;
   final List<String> prompts = <String>[];
@@ -256,10 +259,10 @@ class GatedLLMService implements LLMService {
   }
 
   @override
-  Stream<String> generateStream(String prompt) => Stream<String>.value('$tier');
+  Stream<String> generateStream(String prompt) => Stream<String>.value(tier.name);
 
   @override
-  Future<String> generateResponse(String input) async => '$tier';
+  Future<String> generateResponse(String input) async => tier.name;
 
   @override
   void cancel() {}
@@ -271,7 +274,8 @@ class GatedLLMService implements LLMService {
 }
 
 /// Lets queued microtasks and stream events run without real waiting.
-Future<void> pumpEventQueue([int times = 12]) async {
+/// Named pumpAsync to avoid colliding with package:test's pumpEventQueue.
+Future<void> pumpAsync([int times = 12]) async {
   for (var i = 0; i < times; i++) {
     await Future<void>.delayed(Duration.zero);
   }

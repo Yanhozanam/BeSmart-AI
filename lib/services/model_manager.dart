@@ -66,13 +66,26 @@ class ModelManager {
 
   final LLMServiceFactory _createService;
 
-  ModelManager._internal() : _createService = _defaultLLMServiceFactory;
+  /// Serializes native loads: only one [_loadModelNow] runs at a time, so two
+  /// UI actions cannot initialize two backends against the same context.
+  Future<void> _loadQueue = Future<void>.value();
+
+  /// Loads already queued or running per tier. A duplicate request for the
+  /// same tier joins the existing future instead of loading again.
+  final Map<ModelTier, Future<void>> _pendingLoads = <ModelTier, Future<void>>{};
+
+  ModelManager._internal()
+      : _createService = _defaultLLMServiceFactory,
+        _skipModelVerification = false;
 
   /// Test-only instance whose model services come from [createService].
   /// Production code always uses the [ModelManager] singleton.
   @visibleForTesting
-  ModelManager.forTesting({LLMServiceFactory? createService})
-      : _createService = createService ?? _defaultLLMServiceFactory;
+  ModelManager.forTesting({
+    LLMServiceFactory? createService,
+    bool skipModelVerification = false,
+  })  : _createService = createService ?? _defaultLLMServiceFactory,
+        _skipModelVerification = skipModelVerification;
 
   final StreamController<ModelInfo> _statusController =
       StreamController<ModelInfo>.broadcast();
@@ -82,6 +95,7 @@ class ModelManager {
   String _modelDirPath = '';
   bool _downloadCanceled = false;
   ModelTier? _loadedTier;
+  final bool _skipModelVerification;
 
   Stream<ModelInfo> get statusStream => _statusController.stream;
   ModelInfo get info => _info;
@@ -104,14 +118,14 @@ class ModelManager {
       debugPrint('[ModelManager] Model file not found at $_appModelPath');
     }
 
-    if (await _verifyModel(tier)) {
+    if (await _modelAvailable(tier)) {
       try {
         await _loadModel(tier: tier);
         _loadedTier = tier;
       } catch (e) {
         debugPrint('[ModelManager] Model load failed during init: $e');
       }
-    } else if (await _verifyModel(ModelTier.lite)) {
+    } else if (await _modelAvailable(ModelTier.lite)) {
       try {
         await _loadModel(tier: ModelTier.lite);
         _loadedTier = ModelTier.lite;
@@ -124,6 +138,13 @@ class ModelManager {
         tier: tier,
       ));
     }
+  }
+
+  /// Test instances may skip the on-disk size check so a switch can be driven
+  /// entirely by fake services. Production always verifies the file.
+  Future<bool> _modelAvailable(ModelTier tier) async {
+    if (_skipModelVerification) return true;
+    return _verifyModel(tier);
   }
 
   Future<bool> _verifyModel(ModelTier tier) async {
@@ -288,7 +309,42 @@ class ModelManager {
     }
   }
 
-  Future<void> _loadModel({ModelTier tier = ModelTier.standard, int? contextSize}) async {
+  /// Queues a native load. Duplicate requests for the same tier join the
+  /// in-flight load, and every request waits for its predecessor to finish so
+  /// two backends are never initialized at the same time.
+  Future<void> _loadModel({ModelTier tier = ModelTier.standard, int? contextSize}) {
+    final pending = _pendingLoads[tier];
+    if (pending != null) return pending;
+
+    final future = _enqueueLoad(
+      () => _loadModelNow(tier: tier, contextSize: contextSize),
+    );
+    _pendingLoads[tier] = future;
+    void clear() {
+      if (identical(_pendingLoads[tier], future)) {
+        _pendingLoads.remove(tier);
+      }
+    }
+
+    future.then<void>((_) => clear(), onError: (Object _, StackTrace __) => clear());
+    return future;
+  }
+
+  Future<void> _enqueueLoad(Future<void> Function() task) {
+    final previous = _loadQueue;
+    final gate = Completer<void>();
+    _loadQueue = gate.future;
+    return previous.then((_) async {
+      try {
+        await task();
+      } finally {
+        // Release the next queued load even when this one failed.
+        gate.complete();
+      }
+    });
+  }
+
+  Future<void> _loadModelNow({ModelTier tier = ModelTier.standard, int? contextSize}) async {
     try {
       final modelPath = await ModelConfig.modelPathForTier(tier);
       debugPrint('[ModelManager] Attempting to load model from: $modelPath');
@@ -332,7 +388,7 @@ class ModelManager {
       if (contextSize == null && ModelConfig.contextSizeForTier(tier) > 512) {
         debugPrint('[ModelManager] Failed with contextSize=${ModelConfig.contextSizeForTier(tier)}, retrying with 512...');
         try {
-          await _loadModel(tier: tier, contextSize: 512);
+          await _loadModelNow(tier: tier, contextSize: 512);
           return;
         } catch (_) {
         }
