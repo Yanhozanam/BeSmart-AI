@@ -14,8 +14,8 @@ int _messageIdCounter = 0;
 String _nextId() => 'msg_${DateTime.now().millisecondsSinceEpoch}_${_messageIdCounter++}';
 
 class ChatProvider extends ChangeNotifier {
-  final StorageService _storage = StorageService();
-  final ModelManager _modelManager = ModelManager();
+  final StorageService _storage;
+  final ModelManager _modelManager;
   final DebugLogger _logger = DebugLogger();
 
   List<Message> _messages = [];
@@ -38,7 +38,9 @@ class ChatProvider extends ChangeNotifier {
   bool get isGenerating =>
       _state == ChatState.loading || _activeMessageId != null;
 
-  ChatProvider() {
+  ChatProvider({StorageService? storage, ModelManager? modelManager})
+      : _storage = storage ?? StorageService(),
+        _modelManager = modelManager ?? ModelManager() {
     _loadMessages();
   }
 
@@ -60,10 +62,27 @@ class ChatProvider extends ChangeNotifier {
       timestamp: DateTime.now(),
     );
 
-    _messages.add(userMsg);
-    await _storage.addMessage(userMsg);
+    // Claim the generation slot synchronously, before the first await. The
+    // user-message write below suspends, and any sendMessage() that runs in
+    // that window must observe isGenerating == true and be rejected.
     _state = ChatState.loading;
+    final generationId = ++_generationId;
+    _messages.add(userMsg);
     notifyListeners();
+
+    try {
+      await _storage.addMessage(userMsg);
+    } catch (e) {
+      if (_generationId == generationId) {
+        _state = ChatState.idle;
+        notifyListeners();
+      }
+      rethrow;
+    }
+
+    // A cancel (or a newer generation) may have superseded this one while the
+    // write was in flight; it must never touch the newer generation's state.
+    if (_generationId != generationId) return;
 
     try {
       final identityKey = IdentityInterceptor().intercept(input);
@@ -88,8 +107,9 @@ class ChatProvider extends ChangeNotifier {
 
       final prompt = _buildPrompt(input, _messages);
 
-      await _streamResponse(prompt);
+      await _streamResponse(prompt, generationId: generationId);
     } catch (e) {
+      if (_generationId != generationId) return;
       await _handleGenerationError(e);
     }
   }
@@ -191,9 +211,10 @@ class ChatProvider extends ChangeNotifier {
 
   Future<void> clearChat() async {
     // Cancelling first finalizes/drops the in-flight streaming message so the
-    // stream listener can never write into a cleared list.
+    // stream listener can never write into a cleared list. It is awaited so
+    // the finalize write lands before the box is cleared.
     if (isGenerating) {
-      cancelGeneration();
+      await cancelGeneration();
     }
     _messages.clear();
     await _storage.clearMessages();
@@ -251,7 +272,7 @@ class ChatProvider extends ChangeNotifier {
     // An in-flight response may reference the conversation; cancel it first.
     // Cancelling can mutate the list, so re-validate and remove by ID.
     if (isGenerating) {
-      cancelGeneration();
+      await cancelGeneration();
       if (index >= _messages.length) return;
     }
     final msg = _messages[index];
@@ -312,7 +333,10 @@ class ChatProvider extends ChangeNotifier {
     // Could persist feedback locally or send to analytics
   }
 
-  Future<void> _streamResponse(String prompt) async {
+  Future<void> _streamResponse(String prompt, {int? generationId}) async {
+    // `sendMessage` passes the identity it claimed synchronously. Other
+    // entry points (edit/regenerate) inherit the current generation.
+    final generation = generationId ?? _generationId;
     final aiMsg = Message(
       id: _nextId(),
       content: '',
@@ -321,7 +345,6 @@ class ChatProvider extends ChangeNotifier {
       isStreaming: true,
     );
     _messages.add(aiMsg);
-    final generationId = _generationId;
     final buffer = StringBuffer();
     _activeMessageId = aiMsg.id;
     _activeBuffer = buffer;
@@ -334,6 +357,9 @@ class ChatProvider extends ChangeNotifier {
     final timeoutStream = stream.timeout(
       const Duration(seconds: 120),
       onTimeout: (sink) {
+        if (_generationId == generation) {
+          _modelManager.cancelGeneration();
+        }
         sink.addError(TimeoutException('Inference timed out'));
         sink.close();
       },
@@ -344,7 +370,7 @@ class ChatProvider extends ChangeNotifier {
         // Discard tokens from a superseded generation (e.g. after a cancel
         // that allowed a new one to start) so stale output can never corrupt
         // the active buffer or message list.
-        if (_generationId != generationId) return;
+        if (_generationId != generation) return;
         buffer.write(token);
         final index = _messages.indexWhere((m) => m.id == aiMsg.id);
         if (index == -1) return;
@@ -368,7 +394,7 @@ class ChatProvider extends ChangeNotifier {
       // Only clean up if this is still the active generation. A superseded
       // generation's continuation must not cancel/null the shared fields now
       // owned by a newer generation (e.g. a send issued right after a cancel).
-      if (_generationId == generationId) {
+      if (_generationId == generation) {
         _generationSubscription?.cancel();
         _generationSubscription = null;
         _activeCompleter = null;
@@ -376,8 +402,11 @@ class ChatProvider extends ChangeNotifier {
     }
 
     if (_disposed) return;
-    if (_generationId == generationId) {
-      _finalizeStreamingMessage(persist: true);
+    if (_generationId == generation) {
+      // Awaited: the generation is not complete until the finalized message is
+      // durably written. A storage failure propagates to the caller's error
+      // handling rather than becoming an unhandled async error.
+      await _finalizeStreamingMessage(persist: true);
       _state = ChatState.idle;
       notifyListeners();
     }
@@ -385,14 +414,24 @@ class ChatProvider extends ChangeNotifier {
 
   /// Cancels the current generation, keeping any partial response as a
   /// finished message so the student does not silently lose output.
-  void cancelGeneration() {
+  ///
+  /// Returns only after the partial response's persistence attempt completes,
+  /// so callers such as [clearChat] can rely on write ordering.
+  Future<void> cancelGeneration() async {
     _userCancelled = true;
     _generationId++;
     _generationSubscription?.cancel();
     _generationSubscription = null;
     _modelManager.cancelGeneration();
-    _finalizeStreamingMessage(persist: true);
+    try {
+      await _finalizeStreamingMessage(persist: true);
+    } catch (e) {
+      // Cancellation must still complete. The failure is reported rather than
+      // lost; the in-memory message already holds the partial text.
+      debugPrint('[ChatProvider] Failed to persist cancelled response: $e');
+    }
     final completer = _activeCompleter;
+    _activeCompleter = null;
     if (completer != null && !completer.isCompleted) {
       completer.complete();
     }
@@ -405,8 +444,9 @@ class ChatProvider extends ChangeNotifier {
   /// Persists any partial content when [persist] is set; drops the placeholder
   /// entirely when nothing usable was generated. Safe to call multiple times —
   /// only the first call has an effect. Returns true when a message was
-  /// finalized.
-  bool _finalizeStreamingMessage({required bool persist}) {
+  /// finalized. When the write fails the exception propagates to the caller so
+  /// the existing error path reports it.
+  Future<bool> _finalizeStreamingMessage({required bool persist}) async {
     final id = _activeMessageId;
     final buffer = _activeBuffer;
     _activeMessageId = null;
@@ -427,7 +467,7 @@ class ChatProvider extends ChangeNotifier {
     final msg = _messages[index].copyWith(content: content, isStreaming: false);
     _messages[index] = msg;
     if (persist && !_disposed) {
-      _storage.addMessage(msg);
+      await _storage.addMessage(msg);
     }
     if (!_disposed) notifyListeners();
     return true;
@@ -439,7 +479,12 @@ class ChatProvider extends ChangeNotifier {
     if (_userCancelled) return;
     debugPrint('[ChatProvider] Generation error: $e');
     _state = ChatState.idle;
-    _finalizeStreamingMessage(persist: true);
+    try {
+      await _finalizeStreamingMessage(persist: true);
+    } catch (finalizeError) {
+      debugPrint(
+          '[ChatProvider] Failed to persist partial response: $finalizeError');
+    }
     notifyListeners();
     final lang = _storage.getLanguage();
     String errMsg;
@@ -462,8 +507,12 @@ class ChatProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _generationId++;
     _generationSubscription?.cancel();
+    _generationSubscription = null;
+    _modelManager.cancelGeneration();
     final completer = _activeCompleter;
+    _activeCompleter = null;
     if (completer != null && !completer.isCompleted) {
       completer.complete();
     }

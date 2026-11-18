@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config/model_config.dart';
-import '../l10n/app_localizations.dart';
 import '../providers/chat_provider.dart';
 import '../providers/model_provider.dart';
 import '../services/model_service.dart';

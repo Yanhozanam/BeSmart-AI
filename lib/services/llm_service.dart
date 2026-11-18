@@ -59,6 +59,8 @@ class RealLLMService implements LLMService {
 
   @override
   Future<void> initialize() async {
+    _llamafu?.close();
+    _llamafu = null;
     await _tryLoad(modelPath);
   }
 
@@ -164,7 +166,9 @@ class RealLLMService implements LLMService {
 
   @override
   void dispose() {
-    _llamafu?.close();
+    final llamafu = _llamafu;
+    _llamafu = null;
+    llamafu?.close();
   }
 }
 

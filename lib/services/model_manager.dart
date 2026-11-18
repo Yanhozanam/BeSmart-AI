@@ -7,6 +7,25 @@ import 'llm_service.dart';
 
 enum ModelStatus { unavailable, downloading, ready, error }
 
+/// Creates the concrete service for a model file. Injectable so tests can
+/// drive success/failure deterministically without touching native loading.
+typedef LLMServiceFactory = LLMService Function(
+  String modelPath,
+  int contextSize,
+  ModelTier tier,
+);
+
+LLMService _defaultLLMServiceFactory(
+  String modelPath,
+  int contextSize,
+  ModelTier tier,
+) =>
+    RealLLMService(
+      modelPath: modelPath,
+      contextSize: contextSize,
+      tier: tier,
+    );
+
 class ModelInfo {
   final ModelStatus status;
   final String displayName;
@@ -44,7 +63,16 @@ class ModelInfo {
 class ModelManager {
   static final ModelManager _instance = ModelManager._internal();
   factory ModelManager() => _instance;
-  ModelManager._internal();
+
+  final LLMServiceFactory _createService;
+
+  ModelManager._internal() : _createService = _defaultLLMServiceFactory;
+
+  /// Test-only instance whose model services come from [createService].
+  /// Production code always uses the [ModelManager] singleton.
+  @visibleForTesting
+  ModelManager.forTesting({LLMServiceFactory? createService})
+      : _createService = createService ?? _defaultLLMServiceFactory;
 
   final StreamController<ModelInfo> _statusController =
       StreamController<ModelInfo>.broadcast();
@@ -273,15 +301,18 @@ class ModelManager {
       final deviceInfo = await DeviceInfo.detect();
       debugPrint('[ModelManager] Device RAM: ${deviceInfo.ramMB}MB, Free storage: ${deviceInfo.freeStorageMB}MB');
 
-      final real = RealLLMService(
-        modelPath: modelPath,
-        contextSize: contextSize ?? ModelConfig.contextSizeForTier(tier),
-        tier: tier,
+      final real = _createService(
+        modelPath,
+        contextSize ?? ModelConfig.contextSizeForTier(tier),
+        tier,
       );
       await real.initialize();
-      _service.dispose();
+      // Only now that the replacement is live may the previous service be
+      // released. A throwing initialize() leaves the old service untouched.
+      final previous = _service;
       _service = real;
       _loadedTier = tier;
+      previous.dispose();
 
       debugPrint('[ModelManager] Model loaded successfully');
       _updateStatus(ModelInfo(
@@ -291,8 +322,12 @@ class ModelManager {
         tier: tier,
       ));
     } catch (e) {
-      _service.dispose();
-      _service = MockLLMService();
+      // A failed replacement must not destroy a model that is still working.
+      // Only replace the service with the mock when nothing is loaded.
+      if (_loadedTier == null) {
+        _service.dispose();
+        _service = MockLLMService();
+      }
 
       if (contextSize == null && ModelConfig.contextSizeForTier(tier) > 512) {
         debugPrint('[ModelManager] Failed with contextSize=${ModelConfig.contextSizeForTier(tier)}, retrying with 512...');
@@ -305,14 +340,34 @@ class ModelManager {
 
       debugPrint('[ModelManager] Failed to load model: $e');
       debugPrint('[ModelManager] Stack trace: ${StackTrace.current}');
-      _updateStatus(ModelInfo(
-        status: ModelStatus.error,
-        displayName: ModelConfig.modelNameForTier(tier),
-        errorMessage: e.toString(),
-        tier: tier,
-      ));
+      final activeTier = _loadedTier;
+      if (activeTier != null) {
+        // Keep the working model as the active one and surface the failure
+        // through the existing error field.
+        _updateStatus(ModelInfo(
+          status: ModelStatus.ready,
+          displayName: ModelConfig.modelNameForTier(activeTier),
+          progress: 1.0,
+          errorMessage: e.toString(),
+          tier: activeTier,
+        ));
+      } else {
+        _updateStatus(ModelInfo(
+          status: ModelStatus.error,
+          displayName: ModelConfig.modelNameForTier(tier),
+          errorMessage: e.toString(),
+          tier: tier,
+        ));
+      }
       rethrow;
     }
+  }
+
+  /// Test-only entry point that loads a model tier without the on-disk size
+  /// verification performed by [initialize]. Production code never calls it.
+  @visibleForTesting
+  Future<void> loadModelForTesting({ModelTier tier = ModelTier.standard}) {
+    return _loadModel(tier: tier);
   }
 
   Future<String> generateResponse(String input) async {
@@ -328,8 +383,7 @@ class ModelManager {
   }
 
   Future<bool> reloadModel({ModelTier tier = ModelTier.standard}) async {
-    _service.dispose();
-    _service = MockLLMService();
+    // The previous service stays live until _loadModel swaps in the new one.
     if (await _verifyModel(tier)) {
       try {
         await _loadModel(tier: tier);

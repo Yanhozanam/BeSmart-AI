@@ -90,11 +90,14 @@ class ModelService extends ChangeNotifier {
       return;
     }
     await _manager.initialize(tier: tier);
-    if (_manager.isReady) {
-      _currentModel = _currentModel.copyWith(tier: tier, status: ModelStatus.ready);
-    } else {
-      _currentModel = _currentModel.copyWith(tier: tier, status: ModelStatus.notDownloaded);
-    }
+    // A failed switch keeps the previous model live, so report what the
+    // manager actually holds rather than the requested tier.
+    final info = _manager.info;
+    _currentModel = _currentModel.copyWith(
+      tier: info.tier,
+      status: _manager.isReady ? ModelStatus.ready : ModelStatus.notDownloaded,
+      error: info.errorMessage,
+    );
     notifyListeners();
   }
 
