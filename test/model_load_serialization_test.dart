@@ -53,7 +53,7 @@ void main() {
     final standardLoad = manager.loadModelForTesting(tier: ModelTier.standard);
 
     // Only the first load may reach the native factory.
-    await _waitUntil(() => created.length >= 1, 'the first load to start');
+    await _waitUntil(() => created.isNotEmpty, 'the first load to start');
     await pumpAsync();
     expect(created, hasLength(1), reason: 'loads must be serialized');
 
