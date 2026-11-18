@@ -1,0 +1,278 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+
+import 'package:be_smart_ai/config/model_config.dart';
+import 'package:be_smart_ai/models/message.dart';
+import 'package:be_smart_ai/services/llm_service.dart';
+import 'package:be_smart_ai/services/storage_service.dart';
+
+/// PathProvider that points every directory at a single temp folder.
+class FakePathProvider with MockPlatformInterfaceMixin implements PathProviderPlatform {
+  FakePathProvider(this.dir);
+
+  final String dir;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => dir;
+
+  @override
+  Future<String?> getTemporaryPath() async => dir;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => dir;
+
+  @override
+  Future<String?> getLibraryPath() async => dir;
+
+  @override
+  Future<String?> getDownloadsPath() async => null;
+
+  @override
+  Future<String?> getExternalStoragePath() async => null;
+
+  @override
+  Future<List<String>?> getExternalCachePaths() async => null;
+
+  @override
+  Future<List<String>?> getExternalStoragePaths({StorageDirectory? type}) async => null;
+
+  @override
+  Future<String?> getApplicationCachePath() async => dir;
+}
+
+/// In-memory StorageService whose writes and deletes can be gated or failed.
+class FakeStorageService implements StorageService {
+  final List<Message> _persisted = [];
+
+  /// Gate applied to user-message writes (the first await in sendMessage).
+  Completer<void>? userWriteGate;
+
+  /// Gate applied to finalized assistant writes (the finalize await).
+  Completer<void>? finalWriteGate;
+
+  /// When set, the next finalized assistant write throws this.
+  Object? failNextFinalWrite;
+
+  /// When set, the next deleteMessage call throws this.
+  Object? failNextDelete;
+
+  final Completer<void> finalWriteStarted = Completer<void>();
+
+  List<Message> get persisted => List.unmodifiable(_persisted);
+
+  @override
+  List<Message> getMessages() => List.of(_persisted)
+    ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+
+  @override
+  Future<void> addMessage(Message message) async {
+    if (message.isUser) {
+      final gate = userWriteGate;
+      if (gate != null) await gate.future;
+    } else if (!message.isStreaming) {
+      if (!finalWriteStarted.isCompleted) finalWriteStarted.complete();
+      final gate = finalWriteGate;
+      if (gate != null) await gate.future;
+      final failure = failNextFinalWrite;
+      if (failure != null) {
+        failNextFinalWrite = null;
+        throw failure;
+      }
+    }
+    _persisted.removeWhere((m) => m.id == message.id);
+    _persisted.add(message);
+  }
+
+  @override
+  Future<void> deleteMessage(String id) async {
+    final failure = failNextDelete;
+    if (failure != null) {
+      failNextDelete = null;
+      throw failure;
+    }
+    _persisted.removeWhere((m) => m.id == id);
+  }
+
+  @override
+  Future<void> clearMessages() async {
+    _persisted.clear();
+  }
+
+  @override
+  String getLanguage() => 'en';
+
+  @override
+  Future<void> setLanguage(String lang) async {}
+
+  @override
+  ModelTier getModelTier() => ModelTier.lite;
+
+  @override
+  Future<void> setModelTier(ModelTier tier) async {}
+
+  @override
+  bool getOnboardingDone() => true;
+
+  @override
+  Future<void> setOnboardingDone() async {}
+
+  @override
+  Future<void> setDeviceInfo(Map<String, dynamic> info) async {}
+
+  @override
+  Map<String, dynamic>? getDeviceInfo() => null;
+
+  @override
+  Future<void> init() async {}
+}
+
+/// Deterministic service that records every prompt it is given.
+class RecordingLLMService implements LLMService {
+  RecordingLLMService({this.tokens = const <String>['answer']});
+
+  final List<String> tokens;
+  final List<String> prompts = <String>[];
+
+  bool disposed = false;
+  int initializeCalls = 0;
+  Object? initializeError;
+  Object? streamError;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<void> initialize() async {
+    initializeCalls++;
+    final error = initializeError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Stream<String> generateStream(String prompt) {
+    prompts.add(prompt);
+    final error = streamError;
+    if (error != null) return Stream<String>.error(error);
+    return Stream<String>.fromIterable(tokens);
+  }
+
+  @override
+  Future<String> generateResponse(String input) async => tokens.join();
+
+  @override
+  void cancel() {}
+
+  @override
+  void dispose() {
+    disposed = true;
+  }
+}
+
+/// Service whose generation stream is driven explicitly by the test.
+class ControlledLLMService implements LLMService {
+  ControlledLLMService(this.controller, {this.initializeError});
+
+  final StreamController<String> controller;
+  final Object? initializeError;
+
+  bool disposed = false;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<void> initialize() async {
+    final error = initializeError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Stream<String> generateStream(String prompt) => controller.stream;
+
+  @override
+  Future<String> generateResponse(String input) => controller.stream.join();
+
+  @override
+  void cancel() {}
+
+  @override
+  void dispose() {
+    disposed = true;
+  }
+}
+
+/// Records how many initializations overlap.
+class ConcurrencyProbe {
+  int active = 0;
+  int maxActive = 0;
+
+  void enter() {
+    active++;
+    if (active > maxActive) maxActive = active;
+  }
+
+  void leave() {
+    active--;
+  }
+}
+
+/// Service that reports concurrency while waiting on a test-controlled gate.
+class GatedLLMService implements LLMService {
+  GatedLLMService({
+    required this.tier,
+    required this.probe,
+    this.initializeError,
+  });
+
+  final ModelTier tier;
+  final ConcurrencyProbe probe;
+  final Object? initializeError;
+  final Completer<void> gate = Completer<void>();
+
+  bool disposed = false;
+  int initializeCalls = 0;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<void> initialize() async {
+    initializeCalls++;
+    probe.enter();
+    try {
+      await gate.future;
+      final error = initializeError;
+      if (error != null) throw error;
+    } finally {
+      probe.leave();
+    }
+  }
+
+  void release() {
+    if (!gate.isCompleted) gate.complete();
+  }
+
+  @override
+  Stream<String> generateStream(String prompt) => Stream<String>.value('$tier');
+
+  @override
+  Future<String> generateResponse(String input) async => '$tier';
+
+  @override
+  void cancel() {}
+
+  @override
+  void dispose() {
+    disposed = true;
+  }
+}
+
+/// Lets queued microtasks and stream events run without real waiting.
+Future<void> pumpEventQueue([int times = 12]) async {
+  for (var i = 0; i < times; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}

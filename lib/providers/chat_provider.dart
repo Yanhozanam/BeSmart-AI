@@ -105,7 +105,9 @@ class ChatProvider extends ChangeNotifier {
         return;
       }
 
-      final prompt = _buildPrompt(input, _messages);
+      // The user turn is already the last entry in `_messages`; it must be
+      // written by _buildPrompt once, not also replayed as history.
+      final prompt = _buildPrompt(input, _messages.sublist(0, _messages.length - 1));
 
       await _streamResponse(prompt, generationId: generationId);
     } catch (e) {
@@ -259,7 +261,12 @@ class ChatProvider extends ChangeNotifier {
         return;
       }
 
-      final prompt = _buildPrompt(newContent.trim(), _messages);
+      // The edited turn is the last entry in `_messages`; exclude it from the
+      // history so it is not written twice.
+      final prompt = _buildPrompt(
+        newContent.trim(),
+        _messages.sublist(0, _messages.length - 1),
+      );
       await _streamResponse(prompt);
     } catch (e) {
       await _handleGenerationError(e);
@@ -318,7 +325,12 @@ class ChatProvider extends ChangeNotifier {
         return;
       }
 
-      final prompt = _buildPrompt(userMessage.content, _messages);
+      // Everything after the last user turn was removed above, and the turn
+      // itself is passed explicitly; history stops before it.
+      final prompt = _buildPrompt(
+        userMessage.content,
+        _messages.sublist(0, lastUserIndex),
+      );
 
       await _streamResponse(prompt);
     } catch (e) {
