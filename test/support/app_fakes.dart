@@ -134,6 +134,7 @@ class RecordingLLMService implements LLMService {
   RecordingLLMService({
     this.tokens = const <String>['answer'],
     this.initializeError,
+    this.streamError,
   });
 
   final List<String> tokens;
@@ -204,6 +205,48 @@ class ControlledLLMService implements LLMService {
   @override
   void dispose() {
     disposed = true;
+  }
+}
+
+/// Service that hands out a fresh single-subscription stream per generation,
+/// so a test can cancel one generation and still drive the next one.
+class MultiStreamLLMService implements LLMService {
+  final List<StreamController<String>> controllers = <StreamController<String>>[];
+
+  bool disposed = false;
+
+  StreamController<String> get latest => controllers.last;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Stream<String> generateStream(String prompt) {
+    final controller = StreamController<String>();
+    controllers.add(controller);
+    return controller.stream;
+  }
+
+  @override
+  Future<String> generateResponse(String input) async => '';
+
+  @override
+  void cancel() {}
+
+  @override
+  void dispose() {
+    disposed = true;
+  }
+}
+
+/// Service that fails synchronously when a stream is requested.
+class SyncThrowingLLMService extends RecordingLLMService {
+  @override
+  Stream<String> generateStream(String prompt) {
+    throw StateError('backend refused to start');
   }
 }
 

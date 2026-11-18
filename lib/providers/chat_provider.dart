@@ -65,6 +65,7 @@ class ChatProvider extends ChangeNotifier {
     // Claim the generation slot synchronously, before the first await. The
     // user-message write below suspends, and any sendMessage() that runs in
     // that window must observe isGenerating == true and be rejected.
+    _userCancelled = false;
     _state = ChatState.loading;
     final generationId = ++_generationId;
     _messages.add(userMsg);
@@ -112,7 +113,7 @@ class ChatProvider extends ChangeNotifier {
       await _streamResponse(prompt, generationId: generationId);
     } catch (e) {
       if (_generationId != generationId) return;
-      await _handleGenerationError(e);
+      await _handleGenerationError(e, generationId: generationId);
     }
   }
 
@@ -246,7 +247,9 @@ class ChatProvider extends ChangeNotifier {
     await _storage.addMessage(edited);
     notifyListeners();
 
+    _userCancelled = false;
     _state = ChatState.loading;
+    final generationId = _generationId;
     notifyListeners();
 
     try {
@@ -269,7 +272,7 @@ class ChatProvider extends ChangeNotifier {
       );
       await _streamResponse(prompt);
     } catch (e) {
-      await _handleGenerationError(e);
+      await _handleGenerationError(e, generationId: generationId);
     }
   }
 
@@ -310,7 +313,9 @@ class ChatProvider extends ChangeNotifier {
       await _storage.deleteMessage(m.id);
     }
 
+    _userCancelled = false;
     _state = ChatState.loading;
+    final generationId = _generationId;
     notifyListeners();
 
     try {
@@ -334,7 +339,7 @@ class ChatProvider extends ChangeNotifier {
 
       await _streamResponse(prompt);
     } catch (e) {
-      await _handleGenerationError(e);
+      await _handleGenerationError(e, generationId: generationId);
     }
   }
 
@@ -410,6 +415,9 @@ class ChatProvider extends ChangeNotifier {
         _generationSubscription?.cancel();
         _generationSubscription = null;
         _activeCompleter = null;
+        // Every generation that finishes — by success or by error — clears
+        // the cancel latch so it cannot leak into the next one.
+        _userCancelled = false;
       }
     }
 
@@ -430,6 +438,12 @@ class ChatProvider extends ChangeNotifier {
   /// Returns only after the partial response's persistence attempt completes,
   /// so callers such as [clearChat] can rely on write ordering.
   Future<void> cancelGeneration() async {
+    // Capture what this cancel owns before suspending. A newer generation can
+    // claim these fields while the finalize write is in flight, and it must
+    // not be completed or reset by an older cancel.
+    final cancelledGeneration = _generationId;
+    final completer = _activeCompleter;
+
     _userCancelled = true;
     _generationId++;
     _generationSubscription?.cancel();
@@ -442,13 +456,18 @@ class ChatProvider extends ChangeNotifier {
       // lost; the in-memory message already holds the partial text.
       debugPrint('[ChatProvider] Failed to persist cancelled response: $e');
     }
-    final completer = _activeCompleter;
-    _activeCompleter = null;
+    if (identical(_activeCompleter, completer)) {
+      _activeCompleter = null;
+    }
     if (completer != null && !completer.isCompleted) {
       completer.complete();
     }
-    _state = ChatState.idle;
-    notifyListeners();
+    // Only return the UI to idle if nothing newer has taken over.
+    if (_generationId == cancelledGeneration + 1) {
+      _userCancelled = false;
+      _state = ChatState.idle;
+      notifyListeners();
+    }
   }
 
   /// Marks the in-flight streaming message as finished.
@@ -487,8 +506,18 @@ class ChatProvider extends ChangeNotifier {
 
   /// Shared handling for generation failures: keeps any partial output,
   /// resets state, and adds a human-readable error response.
-  Future<void> _handleGenerationError(Object e) async {
-    if (_userCancelled) return;
+  Future<void> _handleGenerationError(Object e, {int? generationId}) async {
+    // A newer generation (or a cancel) owns the state now; this failure must
+    // not touch it.
+    if (generationId != null && _generationId != generationId) return;
+    if (_userCancelled) {
+      // Cancellation already finalized this generation. Clear the latch and
+      // make sure the UI never stays on 'loading' because of it.
+      _userCancelled = false;
+      _state = ChatState.idle;
+      notifyListeners();
+      return;
+    }
     debugPrint('[ChatProvider] Generation error: $e');
     _state = ChatState.idle;
     try {
