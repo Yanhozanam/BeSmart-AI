@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../config/model_config.dart';
 import 'device_info.dart';
 import 'llm_service.dart';
+import 'model_integrity.dart';
 
 enum ModelStatus {
   /// No model file is installed for the selected tier.
@@ -18,6 +19,10 @@ enum ModelStatus {
 
   /// The last load attempt failed; the file may still be present.
   loadFailed,
+
+  /// The downloaded bytes did not match the catalog digest. The file is
+  /// deleted and never loaded.
+  corrupted,
 
   /// A download (or another operation) failed.
   error,
@@ -132,6 +137,8 @@ class ModelManager {
   factory ModelManager() => _instance;
 
   final LLMServiceFactory _createService;
+  final HttpClient Function() _createHttpClient;
+  final ModelIntegrityConfig _integrity;
 
   /// Serializes native loads: only one [_loadModelNow] runs at a time, so two
   /// UI actions cannot initialize two backends against the same context.
@@ -143,6 +150,8 @@ class ModelManager {
 
   ModelManager._internal()
       : _createService = _defaultLLMServiceFactory,
+        _createHttpClient = HttpClient.new,
+        _integrity = productionModelIntegrity,
         _skipModelVerification = false;
 
   /// Test-only instance whose model services come from [createService].
@@ -151,7 +160,11 @@ class ModelManager {
   ModelManager.forTesting({
     LLMServiceFactory? createService,
     bool skipModelVerification = false,
+    HttpClient Function()? httpClientFactory,
+    ModelIntegrityConfig? integrity,
   })  : _createService = createService ?? _defaultLLMServiceFactory,
+        _createHttpClient = httpClientFactory ?? HttpClient.new,
+        _integrity = integrity ?? productionModelIntegrity,
         // Compile-time constant in release builds, so this test seam can never
         // be enabled by shipping code: model verification always runs there.
         _skipModelVerification = skipModelVerification && !kReleaseMode;
@@ -284,7 +297,7 @@ class ModelManager {
         }
       }
 
-      final client = HttpClient();
+      final client = _createHttpClient();
       client.connectionTimeout = const Duration(seconds: 30);
       final request = await client.getUrl(
         Uri.parse(ModelConfig.downloadUrlForTier(tier)),
@@ -363,6 +376,11 @@ class ModelManager {
               throw Exception('Downloaded file is too small - download may have failed');
             }
             await partialFile.rename(modelFile.path);
+            // Fresh downloads are hashed before they are ever loaded.
+            if (effectiveStartByte == 0 &&
+                !await _verifyDownloaded(tier, modelFile)) {
+              return;
+            }
             await _loadModel(tier: tier);
           } else {
             throw Exception(
@@ -383,6 +401,37 @@ class ModelManager {
       ));
       rethrow;
     }
+  }
+
+  /// Hashes [file] against the catalog digest.
+  ///
+  /// On a mismatch the file is deleted and the status becomes [corrupted], so
+  /// corrupt bytes are never handed to the native loader. On a match a sidecar
+  /// marker is written for the startup trust check.
+  Future<bool> _verifyDownloaded(ModelTier tier, File file) async {
+    final String expected = _integrity.sha256ForTier(tier);
+    final String actual = await ModelIntegrity.hashFile(file);
+    if (actual != expected) {
+      await ModelIntegrity.deleteFileAndMarker(file);
+      _updateStatus(ModelInfo(
+        status: ModelStatus.corrupted,
+        displayName: ModelConfig.modelNameForTier(tier),
+        progress: 1.0,
+        errorMessage:
+            'The downloaded model failed its checksum and was deleted. '
+            'Download it again.',
+        tier: tier,
+      ));
+      return false;
+    }
+
+    await ModelIntegrity.writeMarker(
+      file,
+      tierName: tier.name,
+      size: await file.length(),
+      sha256Hex: actual,
+    );
+    return true;
   }
 
   Future<void> cancelDownload() async {

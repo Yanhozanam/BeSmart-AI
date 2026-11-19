@@ -17,6 +17,8 @@ dependencies:
   hive_flutter: ^1.1.0
   path_provider: ^2.1.2
   llamafu: ^0.1.0
+  # Already resolved transitively via Hive; pinned to the same version.
+  crypto: 3.0.7
 
 dev_dependencies:
   flutter_test:

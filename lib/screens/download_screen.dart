@@ -52,11 +52,13 @@ class _DownloadScreenState extends State<DownloadScreen> {
       _total = ModelConfig.expectedSizeBytesForTier(info.tier);
       _progress = info.progress;
       if (info.status == ModelStatus.error ||
-          info.status == ModelStatus.loadFailed) {
+          info.status == ModelStatus.loadFailed ||
+          info.status == ModelStatus.corrupted) {
         _hasError = true;
         _isDownloading = false;
         _errorMessage = info.errorMessage ?? '';
-        _isLoadError = _progress >= 1.0;
+        _isLoadError = info.status == ModelStatus.loadFailed ||
+            (info.status == ModelStatus.error && _progress >= 1.0);
       } else if (info.status == ModelStatus.ready) {
         _isDownloading = false;
         _navigateToChat();
