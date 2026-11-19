@@ -1,12 +1,32 @@
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:math';
 import 'package:ffi/ffi.dart';
 import 'llamafu_bindings.dart' as bindings;
+
+/// Draws the seed for one inference request.
+///
+/// Injectable so tests can make seed selection deterministic. Production uses
+/// a clock-seeded [Random]; [Random.secure] is deliberately not used.
+typedef SeedGenerator = int Function();
 
 class Llamafu {
   late final bindings.LlamafuNativeApi _bind;
   Pointer<Void>? _instance;
+
+  /// Source of per-request seeds. Never consulted when the caller passes one.
+  final SeedGenerator _seedGenerator;
+
+  /// Clock-seeded by construction. Not [Random.secure]: a seed only needs to
+  /// differ between requests, not resist prediction.
+  static final Random _seedRandom = Random();
+
+  /// A uint32 seed in 1..2^32-1.
+  ///
+  /// Zero is skipped because the native layer treats 0 as "unset" and
+  /// substitutes its own constant (42), which would make requests repeat.
+  static int _defaultSeedGenerator() => 1 + _seedRandom.nextInt(0xFFFFFFFF);
 
   bool _closed = false;
 
@@ -31,15 +51,22 @@ class Llamafu {
   /// instead of waiting forever for a resume.
   _StreamPauseGate? _activePauseGate;
 
-  Llamafu._(this._bind, Pointer<Void> instance) : _instance = instance;
+  Llamafu._(this._bind, Pointer<Void> instance)
+      : _instance = instance,
+        _seedGenerator = _defaultSeedGenerator;
 
   /// Creates a handle around [api] for lifecycle tests.
   ///
   /// [instance] is an opaque non-null token; a test double must never
-  /// dereference it. Production code must use [init].
-  Llamafu.forTesting(bindings.LlamafuNativeApi api, {Pointer<Void>? instance})
-      : _bind = api,
-        _instance = instance ?? Pointer<Void>.fromAddress(1);
+  /// dereference it. Production code must use [init]. [seedGenerator] makes
+  /// seed selection deterministic in tests.
+  Llamafu.forTesting(
+    bindings.LlamafuNativeApi api, {
+    Pointer<Void>? instance,
+    SeedGenerator? seedGenerator,
+  })  : _bind = api,
+        _instance = instance ?? Pointer<Void>.fromAddress(1),
+        _seedGenerator = seedGenerator ?? _defaultSeedGenerator;
 
   static const int maxPromptLength = 100000;
   static const int maxTokens = 8192;
@@ -50,6 +77,19 @@ class Llamafu {
 
   static bool _isValidParameter(double value, double min, double max) =>
       value >= min && value <= max && value.isFinite;
+
+  /// Accepts only values that fit the native `uint32_t seed` field.
+  static void _validateSeed(int? seed) {
+    if (seed == null) {
+      return;
+    }
+    if (seed < 0 || seed > 0xFFFFFFFF) {
+      throw ArgumentError('Invalid seed: $seed (must be a uint32)');
+    }
+  }
+
+  /// The seed for one request: the caller's value, or a fresh draw.
+  int _resolveSeed(int? seed) => seed ?? _seedGenerator();
 
   static bool _isValidPrompt(String prompt) {
     if (prompt.contains('\0')) return false;
@@ -141,6 +181,7 @@ class Llamafu {
     required String prompt,
     int maxTokens = 128,
     double temperature = 0.8,
+    int? seed,
   }) async {
     if (!_isValidPrompt(prompt)) {
       throw ArgumentError('Invalid prompt');
@@ -151,6 +192,7 @@ class Llamafu {
     if (!_isValidParameter(temperature, minTemperature, maxTemperature)) {
       throw ArgumentError('Invalid temperature: $temperature');
     }
+    _validateSeed(seed);
 
     final instance = _handle;
     final params = malloc<bindings.LlamafuInferParams>();
@@ -175,7 +217,7 @@ class Llamafu {
       params.ref.mirostat = 0;
       params.ref.mirostat_tau = 5.0;
       params.ref.mirostat_eta = 0.1;
-      params.ref.seed = 0;
+      params.ref.seed = _resolveSeed(seed);
       params.ref.grammar_str = nullptr;
       params.ref.grammar_root = nullptr;
 
@@ -221,6 +263,7 @@ class Llamafu {
     required String prompt,
     int maxTokens = 128,
     double temperature = 0.8,
+    int? seed,
   }) {
     if (!_isValidPrompt(prompt)) {
       throw ArgumentError('Invalid prompt');
@@ -231,6 +274,7 @@ class Llamafu {
     if (!_isValidParameter(temperature, minTemperature, maxTemperature)) {
       throw ArgumentError('Invalid temperature: $temperature');
     }
+    _validateSeed(seed);
     if (_closed) {
       throw StateError('Llamafu is closed');
     }
@@ -248,6 +292,7 @@ class Llamafu {
           prompt,
           maxTokens,
           temperature,
+          seed,
           controller,
           pauseGate,
         );
@@ -277,6 +322,7 @@ class Llamafu {
     String prompt,
     int maxTokens,
     double temperature,
+    int? seed,
     StreamController<String> controller,
     _StreamPauseGate pauseGate,
   ) {
@@ -296,6 +342,7 @@ class Llamafu {
         prompt,
         maxTokens,
         temperature,
+        seed,
         controller,
         pauseGate,
       );
@@ -311,6 +358,7 @@ class Llamafu {
     String prompt,
     int maxTokens,
     double temperature,
+    int? seed,
     StreamController<String> controller,
     _StreamPauseGate pauseGate,
   ) async {
@@ -319,13 +367,21 @@ class Llamafu {
       await controller.close();
       return;
     }
-    await _runStream(prompt, maxTokens, temperature, controller, pauseGate);
+    await _runStream(
+      prompt,
+      maxTokens,
+      temperature,
+      seed,
+      controller,
+      pauseGate,
+    );
   }
 
   Future<void> _runStream(
     String prompt,
     int maxTokens,
     double temperature,
+    int? seed,
     StreamController<String> controller,
     _StreamPauseGate pauseGate,
   ) async {
@@ -358,7 +414,7 @@ class Llamafu {
       params.ref.mirostat = 0;
       params.ref.mirostat_tau = 5.0;
       params.ref.mirostat_eta = 0.1;
-      params.ref.seed = 0;
+      params.ref.seed = _resolveSeed(seed);
       params.ref.grammar_str = nullptr;
       params.ref.grammar_root = nullptr;
 
