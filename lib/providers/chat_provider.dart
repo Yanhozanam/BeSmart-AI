@@ -100,13 +100,9 @@ class ChatProvider extends ChangeNotifier {
       }
 
       if (!_modelManager.isReady) {
-        final lang = _storage.getLanguage();
-        final msg = lang == 'fr'
-            ? "Le modèle n'est pas chargé. Allez dans Paramètres > Télécharger le modèle pour l'installer."
-            : 'Model is not loaded. Go to Settings > Download Model to install it.';
         _state = ChatState.idle;
         notifyListeners();
-        await _addResponse(msg);
+        await _addResponse(_notReadyMessage());
         return;
       }
 
@@ -208,6 +204,22 @@ class ChatProvider extends ChangeNotifier {
     return recent.reversed.toList();
   }
 
+  /// What to say when nothing can answer yet.
+  ///
+  /// While the startup load is running, telling the student to download the
+  /// model would be wrong: the file may already be installing or loading.
+  String _notReadyMessage() {
+    final lang = _storage.getLanguage();
+    if (_modelManager.info.status == ModelStatus.notLoaded) {
+      return lang == 'fr'
+          ? 'Le modèle est encore en cours de chargement. Patientez un instant, puis réessayez.'
+          : 'The AI model is still loading. Wait a moment, then try again.';
+    }
+    return lang == 'fr'
+        ? "Le modèle n'est pas chargé. Allez dans Paramètres > Télécharger le modèle pour l'installer."
+        : 'Model is not loaded. Go to Settings > Download Model to install it.';
+  }
+
   String _resolveResponse(String key) {
     switch (key) {
       case 'pocketIdentity':
@@ -274,13 +286,9 @@ class ChatProvider extends ChangeNotifier {
 
     try {
       if (!_modelManager.isReady) {
-        final lang = _storage.getLanguage();
-        final msg = lang == 'fr'
-            ? "Le modèle n'est pas chargé. Allez dans Paramètres > Télécharger le modèle pour l'installer."
-            : 'Model is not loaded. Go to Settings > Download Model to install it.';
         _state = ChatState.idle;
         notifyListeners();
-        await _addResponse(msg);
+        await _addResponse(_notReadyMessage());
         return;
       }
 
@@ -340,13 +348,9 @@ class ChatProvider extends ChangeNotifier {
 
     try {
       if (!_modelManager.isReady) {
-        final lang = _storage.getLanguage();
-        final msg = lang == 'fr'
-            ? "Le modèle n'est pas chargé. Allez dans Paramètres > Télécharger le modèle pour l'installer."
-            : 'Model is not loaded. Go to Settings > Download Model to install it.';
         _state = ChatState.idle;
         notifyListeners();
-        await _addResponse(msg);
+        await _addResponse(_notReadyMessage());
         return;
       }
 

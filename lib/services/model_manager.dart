@@ -5,7 +5,16 @@ import '../config/model_config.dart';
 import 'device_info.dart';
 import 'llm_service.dart';
 
-enum ModelStatus { unavailable, downloading, ready, error }
+enum ModelStatus {
+  unavailable,
+
+  /// A model file may exist, but no backend is loaded yet. Also the state
+  /// during startup load, before it can succeed or fail.
+  notLoaded,
+  downloading,
+  ready,
+  error,
+}
 
 /// Thrown when a caller tries to delete the tier whose service is live.
 class ActiveModelDeletionRefused implements Exception {
@@ -167,6 +176,9 @@ class ModelManager {
   String get _partialModelPath => '$_modelDirPath/${ModelConfig.fileNameForTier(_info.tier)}.part';
 
   Future<void> initialize({ModelTier tier = ModelTier.standard}) async {
+    // Published synchronously, before the first await, so the first frame can
+    // show a loading state instead of a "model missing" call to action.
+    _info = _info.copyWith(status: ModelStatus.notLoaded);
     _modelDirPath = await ModelConfig.modelDirectory;
     _info = _info.copyWith(tier: tier);
 
@@ -412,6 +424,12 @@ class ModelManager {
     });
   }
 
+  Future<void> _logDeviceInfo() async {
+    final deviceInfo = await DeviceInfo.detect();
+    debugPrint('[ModelManager] Device RAM: ${deviceInfo.ramMB}MB, '
+        'Free storage: ${deviceInfo.freeStorageMB}MB');
+  }
+
   Future<void> _loadModelNow({ModelTier tier = ModelTier.standard, int? contextSize}) async {
     try {
       final modelPath = await ModelConfig.modelPathForTier(tier);
@@ -422,8 +440,9 @@ class ModelManager {
         debugPrint('[ModelManager] File size: ${await file.length()} bytes');
       }
 
-      final deviceInfo = await DeviceInfo.detect();
-      debugPrint('[ModelManager] Device RAM: ${deviceInfo.ramMB}MB, Free storage: ${deviceInfo.freeStorageMB}MB');
+      // Diagnostic only. Spawning `df` must never delay a model load, so this
+      // is logged on a side task rather than awaited.
+      unawaited(_logDeviceInfo());
 
       final real = _createService(
         modelPath,

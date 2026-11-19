@@ -281,6 +281,7 @@ class GatedLLMService implements LLMService {
 
   bool disposed = false;
   int initializeCalls = 0;
+  int streamCalls = 0;
 
   @override
   bool get isAvailable => true;
@@ -303,7 +304,10 @@ class GatedLLMService implements LLMService {
   }
 
   @override
-  Stream<String> generateStream(String prompt) => Stream<String>.value(tier.name);
+  Stream<String> generateStream(String prompt) {
+    streamCalls++;
+    return Stream<String>.value(tier.name);
+  }
 
   @override
   Future<String> generateResponse(String input) async => tier.name;
@@ -317,9 +321,12 @@ class GatedLLMService implements LLMService {
   }
 }
 
-/// Lets queued microtasks and stream events run without real waiting.
+/// Lets queued microtasks and real file checks run without real waiting.
 /// Named pumpAsync to avoid colliding with package:test's pumpEventQueue.
-Future<void> pumpAsync([int times = 12]) async {
+///
+/// A generation may reach the backend only after a few real filesystem calls;
+/// 12 turns were not always enough when test files run in parallel.
+Future<void> pumpAsync([int times = 40]) async {
   for (var i = 0; i < times; i++) {
     await Future<void>.delayed(Duration.zero);
   }
