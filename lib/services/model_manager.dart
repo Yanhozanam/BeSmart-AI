@@ -37,6 +37,34 @@ LLMService _defaultLLMServiceFactory(
       tier: tier,
     );
 
+/// Stands in for the model service when nothing is loaded.
+///
+/// It deliberately generates nothing: the absence of a model must surface as
+/// an error, never as text that no model produced.
+class _UnavailableLLMService implements LLMService {
+  const _UnavailableLLMService();
+
+  static StateError get _error => StateError('No model is loaded');
+
+  @override
+  bool get isAvailable => false;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<String> generateResponse(String input) => Future<String>.error(_error);
+
+  @override
+  Stream<String> generateStream(String prompt) => Stream<String>.error(_error);
+
+  @override
+  void cancel() {}
+
+  @override
+  void dispose() {}
+}
+
 class ModelInfo {
   final ModelStatus status;
   final String displayName;
@@ -114,7 +142,7 @@ class ModelManager {
   final StreamController<ModelInfo> _statusController =
       StreamController<ModelInfo>.broadcast();
 
-  LLMService _service = MockLLMService();
+  LLMService _service = const _UnavailableLLMService();
   ModelInfo _info = const ModelInfo();
   String _modelDirPath = '';
   bool _downloadCanceled = false;
@@ -419,10 +447,10 @@ class ModelManager {
       ));
     } catch (e) {
       // A failed replacement must not destroy a model that is still working.
-      // Only replace the service with the mock when nothing is loaded.
+      // With nothing loaded, drop back to the service that refuses to generate.
       if (_loadedTier == null) {
         _service.dispose();
-        _service = MockLLMService();
+        _service = const _UnavailableLLMService();
       }
 
       if (contextSize == null && ModelConfig.contextSizeForTier(tier) > 512) {

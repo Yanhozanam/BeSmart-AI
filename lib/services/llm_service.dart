@@ -13,35 +13,6 @@ abstract class LLMService {
   void dispose();
 }
 
-class MockLLMService implements LLMService {
-  @override
-  bool get isAvailable => true;
-
-  @override
-  Future<void> initialize() async {}
-
-  @override
-  void dispose() {}
-
-  @override
-  void cancel() {}
-
-  @override
-  Future<String> generateResponse(String input) async {
-    await Future.delayed(const Duration(milliseconds: 800));
-    return "That's a great question! As BeSmart, I'm here to help you with your studies. I can assist with explanations, summaries, and study tips. What subject are you working on?";
-  }
-
-  @override
-  Stream<String> generateStream(String prompt) async* {
-    final words = "That's a great question! As BeSmart, I'm here to help you with your studies. I can assist with explanations, summaries, and study tips. What subject are you working on?".split(' ');
-    for (final word in words) {
-      yield '$word ';
-      await Future.delayed(const Duration(milliseconds: 60));
-    }
-  }
-}
-
 class RealLLMService implements LLMService {
   final String modelPath;
   final int contextSize;

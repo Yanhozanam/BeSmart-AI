@@ -141,6 +141,7 @@ class RecordingLLMService implements LLMService {
 
   bool disposed = false;
   int initializeCalls = 0;
+  int generateStreamCalls = 0;
   Object? initializeError;
   Object? streamError;
 
@@ -156,6 +157,7 @@ class RecordingLLMService implements LLMService {
 
   @override
   Stream<String> generateStream(String prompt) {
+    generateStreamCalls++;
     prompts.add(prompt);
     final error = streamError;
     if (error != null) return Stream<String>.error(error);

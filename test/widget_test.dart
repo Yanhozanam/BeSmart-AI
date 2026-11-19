@@ -3,47 +3,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:be_smart_ai/main.dart';
 import 'package:be_smart_ai/providers/chat_provider.dart';
 import 'package:be_smart_ai/services/storage_service.dart';
 
+import 'support/app_fakes.dart';
+
 late Directory _tempDir;
-
-class FakePathProvider with MockPlatformInterfaceMixin implements PathProviderPlatform {
-  @override
-  Future<String?> getApplicationDocumentsPath() async => _tempDir.path;
-
-  @override
-  Future<String?> getTemporaryPath() async => _tempDir.path;
-
-  @override
-  Future<String?> getApplicationSupportPath() async => _tempDir.path;
-
-  @override
-  Future<String?> getLibraryPath() async => _tempDir.path;
-
-  @override
-  Future<String?> getDownloadsPath() async => null;
-
-  @override
-  Future<String?> getExternalStoragePath() async => null;
-
-  @override
-  Future<List<String>?> getExternalCachePaths() async => null;
-
-  @override
-  Future<List<String>?> getExternalStoragePaths({StorageDirectory? type}) async => null;
-
-  @override
-  Future<String?> getApplicationCachePath() async => _tempDir.path;
-}
 
 void main() {
   setUpAll(() async {
     _tempDir = await Directory.systemTemp.createTemp('besmartai_test');
-    PathProviderPlatform.instance = FakePathProvider();
+    PathProviderPlatform.instance = FakePathProvider(_tempDir.path);
     await StorageService().init();
   });
 

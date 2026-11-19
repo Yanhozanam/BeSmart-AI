@@ -3,171 +3,18 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:be_smart_ai/config/model_config.dart';
-import 'package:be_smart_ai/models/message.dart';
 import 'package:be_smart_ai/providers/chat_provider.dart';
-import 'package:be_smart_ai/services/llm_service.dart';
 import 'package:be_smart_ai/services/model_manager.dart';
-import 'package:be_smart_ai/services/storage_service.dart';
+
+import 'support/app_fakes.dart';
 
 late Directory _tempDir;
 
-class _FakePathProvider with MockPlatformInterfaceMixin implements PathProviderPlatform {
-  @override
-  Future<String?> getApplicationDocumentsPath() async => _tempDir.path;
-
-  @override
-  Future<String?> getTemporaryPath() async => _tempDir.path;
-
-  @override
-  Future<String?> getApplicationSupportPath() async => _tempDir.path;
-
-  @override
-  Future<String?> getLibraryPath() async => _tempDir.path;
-
-  @override
-  Future<String?> getDownloadsPath() async => null;
-
-  @override
-  Future<String?> getExternalStoragePath() async => null;
-
-  @override
-  Future<List<String>?> getExternalCachePaths() async => null;
-
-  @override
-  Future<List<String>?> getExternalStoragePaths({StorageDirectory? type}) async => null;
-
-  @override
-  Future<String?> getApplicationCachePath() async => _tempDir.path;
-}
-
-/// In-memory stand-in for the Hive-backed singleton. Writes can be gated and
-/// made to fail so the ordering and error paths are deterministic.
-class _FakeStorageService implements StorageService {
-  final List<Message> _persisted = [];
-
-  /// Gate applied to user-message writes (the first await in sendMessage).
-  Completer<void>? userWriteGate;
-
-  /// Gate applied to finalized assistant writes (the finalize await).
-  Completer<void>? finalWriteGate;
-
-  /// When set, the next finalized assistant write throws this instead of
-  /// completing, then the flag is cleared.
-  Object? failNextFinalWrite;
-
-  final Completer<void> finalWriteStarted = Completer<void>();
-
-  List<Message> get persisted => List.unmodifiable(_persisted);
-
-  @override
-  List<Message> getMessages() => List.of(_persisted)
-    ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-
-  @override
-  Future<void> addMessage(Message message) async {
-    if (message.isUser) {
-      final gate = userWriteGate;
-      if (gate != null) await gate.future;
-    } else if (!message.isStreaming) {
-      if (!finalWriteStarted.isCompleted) finalWriteStarted.complete();
-      final gate = finalWriteGate;
-      if (gate != null) await gate.future;
-      final failure = failNextFinalWrite;
-      if (failure != null) {
-        failNextFinalWrite = null;
-        throw failure;
-      }
-    }
-    _persisted.removeWhere((m) => m.id == message.id);
-    _persisted.add(message);
-  }
-
-  @override
-  Future<void> deleteMessage(String id) async {
-    _persisted.removeWhere((m) => m.id == id);
-  }
-
-  @override
-  Future<void> clearMessages() async {
-    _persisted.clear();
-  }
-
-  @override
-  String getLanguage() => 'en';
-
-  @override
-  Future<void> setLanguage(String lang) async {}
-
-  @override
-  ModelTier getModelTier() => ModelTier.lite;
-
-  @override
-  Future<void> setModelTier(ModelTier tier) async {}
-
-  @override
-  bool getOnboardingDone() => true;
-
-  @override
-  Future<void> setOnboardingDone() async {}
-
-  @override
-  Future<void> setDeviceInfo(Map<String, dynamic> info) async {}
-
-  @override
-  Map<String, dynamic>? getDeviceInfo() => null;
-
-  @override
-  Future<void> init() async {}
-}
-
-/// Deterministic LLM service: no timers, no native loading.
-class _FakeLLMService implements LLMService {
-  _FakeLLMService({
-    this.tokens = const <String>[],
-    this.initializeError,
-  });
-
-  final List<String> tokens;
-  final Object? initializeError;
-
-  bool disposed = false;
-  int initializeCalls = 0;
-  int generateStreamCalls = 0;
-
-  @override
-  bool get isAvailable => true;
-
-  @override
-  Future<void> initialize() async {
-    initializeCalls++;
-    final error = initializeError;
-    if (error != null) throw error;
-  }
-
-  @override
-  Stream<String> generateStream(String prompt) {
-    generateStreamCalls++;
-    return Stream<String>.fromIterable(tokens);
-  }
-
-  @override
-  Future<String> generateResponse(String input) async => tokens.join();
-
-  @override
-  void cancel() {}
-
-  @override
-  void dispose() {
-    disposed = true;
-  }
-}
-
 /// Builds a manager whose services come from [queue] in order, reusing the
 /// last entry once the queue is exhausted (a failing load may retry once).
-ModelManager _managerWithQueue(List<_FakeLLMService> queue) {
+ModelManager _managerWithQueue(List<RecordingLLMService> queue) {
   var index = 0;
   return ModelManager.forTesting(createService: (_, __, ___) {
     final service = queue[index < queue.length ? index : queue.length - 1];
@@ -179,7 +26,7 @@ ModelManager _managerWithQueue(List<_FakeLLMService> queue) {
 void main() {
   setUpAll(() async {
     _tempDir = await Directory.systemTemp.createTemp('besmartai_correctness');
-    PathProviderPlatform.instance = _FakePathProvider();
+    PathProviderPlatform.instance = FakePathProvider(_tempDir.path);
   });
 
   tearDownAll(() async {
@@ -195,11 +42,11 @@ void main() {
   group('B1 - double-send race', () {
     test('a second send is rejected during the first send\'s storage await',
         () async {
-      final storage = _FakeStorageService();
+      final storage = FakeStorageService();
       final userWriteGate = Completer<void>();
       storage.userWriteGate = userWriteGate;
 
-      final service = _FakeLLMService(tokens: ['Hello ', 'world']);
+      final service = RecordingLLMService(tokens: ['Hello ', 'world']);
       final manager = _managerWithQueue([service]);
       await manager.loadModelForTesting(tier: ModelTier.lite);
 
@@ -241,11 +88,11 @@ void main() {
   group('B3 - finalization persistence', () {
     test('the generation completes only after the finalized write lands',
         () async {
-      final storage = _FakeStorageService();
+      final storage = FakeStorageService();
       final finalWriteGate = Completer<void>();
       storage.finalWriteGate = finalWriteGate;
 
-      final service = _FakeLLMService(tokens: ['Durable ', 'answer']);
+      final service = RecordingLLMService(tokens: ['Durable ', 'answer']);
       final manager = _managerWithQueue([service]);
       await manager.loadModelForTesting(tier: ModelTier.lite);
 
@@ -272,10 +119,10 @@ void main() {
 
     test('a failed finalized write is surfaced and leaves the chat idle',
         () async {
-      final storage = _FakeStorageService();
+      final storage = FakeStorageService();
       storage.failNextFinalWrite = StateError('disk full');
 
-      final service = _FakeLLMService(tokens: ['Partial ', 'answer']);
+      final service = RecordingLLMService(tokens: ['Partial ', 'answer']);
       final manager = _managerWithQueue([service]);
       await manager.loadModelForTesting(tier: ModelTier.lite);
 
@@ -301,9 +148,9 @@ void main() {
   group('B2 - failed model switch recovery', () {
     test('a failed switch keeps the previous service and stays ready',
         () async {
-      final lite = _FakeLLMService(tokens: ['lite answer']);
+      final lite = RecordingLLMService(tokens: ['lite answer']);
       final failingStandard =
-          _FakeLLMService(initializeError: StateError('corrupt model'));
+          RecordingLLMService(initializeError: StateError('corrupt model'));
       final manager = _managerWithQueue([lite, failingStandard]);
 
       await manager.loadModelForTesting(tier: ModelTier.lite);
@@ -325,8 +172,8 @@ void main() {
 
     test('a successful switch swaps in the new service and disposes the old',
         () async {
-      final lite = _FakeLLMService(tokens: ['lite answer']);
-      final standard = _FakeLLMService(tokens: ['standard answer']);
+      final lite = RecordingLLMService(tokens: ['lite answer']);
+      final standard = RecordingLLMService(tokens: ['standard answer']);
       final manager = _managerWithQueue([lite, standard]);
 
       await manager.loadModelForTesting(tier: ModelTier.lite);
