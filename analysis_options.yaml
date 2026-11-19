@@ -1,5 +1,11 @@
 include: package:flutter_lints/flutter.yaml
 
+analyzer:
+  # Relocated code that nothing imports. Kept for reference only; it is not
+  # part of the app and is not analyzed.
+  exclude:
+    - archive/**
+
 linter:
   rules:
     prefer_const_constructors: true
