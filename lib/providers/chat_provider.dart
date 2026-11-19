@@ -474,7 +474,7 @@ class ChatProvider extends ChangeNotifier {
     _generationSubscription = null;
     _modelManager.cancelGeneration();
     try {
-      await _finalizeStreamingMessage(persist: true);
+      await _finalizeStreamingMessage(persist: true, stopped: true);
     } catch (e) {
       // Cancellation must still complete. The failure is reported rather than
       // lost; the in-memory message already holds the partial text.
@@ -501,7 +501,12 @@ class ChatProvider extends ChangeNotifier {
   /// only the first call has an effect. Returns true when a message was
   /// finalized. When the write fails the exception propagates to the caller so
   /// the existing error path reports it.
-  Future<bool> _finalizeStreamingMessage({required bool persist}) async {
+  /// [stopped] marks the reply as cut short, so a reloaded chat can show that
+  /// the text is partial rather than a finished answer.
+  Future<bool> _finalizeStreamingMessage({
+    required bool persist,
+    bool stopped = false,
+  }) async {
     final epoch = _chatEpoch;
     final id = _activeMessageId;
     final buffer = _activeBuffer;
@@ -520,7 +525,11 @@ class ChatProvider extends ChangeNotifier {
       return false;
     }
 
-    final msg = _messages[index].copyWith(content: content, isStreaming: false);
+    final msg = _messages[index].copyWith(
+      content: content,
+      isStreaming: false,
+      wasStopped: stopped,
+    );
     _messages[index] = msg;
     if (persist && !_disposed) {
       await _persist(msg, epoch: epoch);
@@ -546,7 +555,7 @@ class ChatProvider extends ChangeNotifier {
     debugPrint('[ChatProvider] Generation error: $e');
     _state = ChatState.idle;
     try {
-      await _finalizeStreamingMessage(persist: true);
+      await _finalizeStreamingMessage(persist: true, stopped: true);
     } catch (finalizeError) {
       debugPrint(
           '[ChatProvider] Failed to persist partial response: $finalizeError');
