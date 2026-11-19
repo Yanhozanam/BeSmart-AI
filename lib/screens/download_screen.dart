@@ -23,6 +23,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
   bool _hasError = false;
   String _errorMessage = '';
   bool _isLoadError = false;
+  bool _isTrustError = false;
   StreamSubscription<ModelInfo>? _subscription;
   ModelTier _currentTier = ModelTier.standard;
   int _speedBytesPerSec = 0;
@@ -59,6 +60,15 @@ class _DownloadScreenState extends State<DownloadScreen> {
         _errorMessage = info.errorMessage ?? '';
         _isLoadError = info.status == ModelStatus.loadFailed ||
             (info.status == ModelStatus.error && _progress >= 1.0);
+        _isTrustError = false;
+      } else if (info.status == ModelStatus.unverified) {
+        // An installed file failed the startup trust check. Show why and wait
+        // for Retry instead of silently downloading 924 MB+ in the background.
+        _isDownloading = false;
+        _hasError = true;
+        _errorMessage = info.errorMessage ?? '';
+        _isLoadError = false;
+        _isTrustError = true;
       } else if (info.status == ModelStatus.ready) {
         _isDownloading = false;
         _navigateToChat();
@@ -74,6 +84,16 @@ class _DownloadScreenState extends State<DownloadScreen> {
   Future<void> _checkAndStart() async {
     if (ModelManager().isReady) {
       _navigateToChat();
+      return;
+    }
+
+    final info = ModelManager().info;
+    if (info.status == ModelStatus.unverified) {
+      setState(() {
+        _hasError = true;
+        _errorMessage = info.errorMessage ?? '';
+        _isTrustError = true;
+      });
       return;
     }
 
@@ -97,6 +117,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
       _hasError = false;
       _errorMessage = '';
       _isLoadError = false;
+      _isTrustError = false;
     });
 
     try {
@@ -143,6 +164,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
           _hasError = true;
           _errorMessage = e.toString();
           _isLoadError = _progress >= 1.0;
+          _isTrustError = false;
         });
       }
     }
@@ -158,6 +180,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
       _isDownloading = false;
       _hasError = true;
       _errorMessage = 'Download cancelled by user.';
+      _isTrustError = false;
     });
   }
 
@@ -355,6 +378,14 @@ class _DownloadScreenState extends State<DownloadScreen> {
       return const Text(
         'Model downloaded but could not be loaded.\n'
         'Your device may not have enough memory.',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+      );
+    }
+    if (_hasError && _isTrustError) {
+      return const Text(
+        'The installed model failed its integrity check.\n'
+        'Tap Retry to download a clean copy.',
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
       );

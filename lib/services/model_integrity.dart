@@ -67,43 +67,72 @@ class ModelIntegrity {
     await marker.writeAsString(body, flush: true);
   }
 
-  /// Startup trust rule: no hashing.
+  /// Startup trust rule, deliberately without hashing.
   ///
-  /// The file is trusted only when its size equals the catalog size exactly
-  /// AND a sidecar exists that names the same tier, the same size and the
-  /// catalog digest. Missing or unreadable markers are not trusted.
-  static Future<bool> isTrusted(
+  /// Hashing 1.7 GB on every launch would be far too slow on the phones this
+  /// app targets, so startup trusts a file only when BOTH hold:
+  ///   1. its size equals the catalog size exactly, and
+  ///   2. a sidecar written by [writeMarker] exists and names the same tier,
+  ///      the same size and the catalog digest.
+  /// Anything else (missing marker, unreadable/malformed marker, a stale
+  /// digest, or a size that differs by even one byte) is not trusted: the
+  /// file is left alone by startup but never loaded.
+  ///
+  /// Returns why the file cannot be trusted, or null when it can.
+  static Future<String?> trustFailure(
     File file, {
     required String tierName,
     required int expectedSize,
     required String expectedSha256,
   }) async {
-    if (!await file.exists()) return false;
+    if (!await file.exists()) return 'it is not on disk';
 
     final int size;
     try {
       size = await file.length();
-    } on FileSystemException {
-      return false;
+    } on FileSystemException catch (e) {
+      return 'its size could not be read ($e)';
     }
-    if (size != expectedSize) return false;
+    if (size != expectedSize) {
+      return 'it is $size bytes, but the catalog says $expectedSize';
+    }
 
     final File marker = File(markerPathFor(file.path));
-    if (!await marker.exists()) return false;
+    if (!await marker.exists()) {
+      return 'there is no verification record for it';
+    }
 
     try {
       final Object? decoded = jsonDecode(await marker.readAsString());
-      if (decoded is! Map) return false;
-      return decoded['tier'] == tierName &&
+      if (decoded is! Map) {
+        return 'its verification record is malformed';
+      }
+      final bool matches = decoded['tier'] == tierName &&
           decoded['size'] == size &&
           decoded['sha256'] == expectedSha256 &&
           decoded['verifiedAt'] is String;
+      return matches ? null : 'its verification record does not match the catalog';
     } on FormatException {
-      return false;
-    } on FileSystemException {
-      return false;
+      return 'its verification record is malformed';
+    } on FileSystemException catch (e) {
+      return 'its verification record could not be read ($e)';
     }
   }
+
+  /// True when [trustFailure] allows startup to trust [file].
+  static Future<bool> isTrusted(
+    File file, {
+    required String tierName,
+    required int expectedSize,
+    required String expectedSha256,
+  }) async =>
+      await trustFailure(
+        file,
+        tierName: tierName,
+        expectedSize: expectedSize,
+        expectedSha256: expectedSha256,
+      ) ==
+      null;
 
   /// Removes a model file and its marker, tolerating either being absent.
   static Future<void> deleteFileAndMarker(File file) async {

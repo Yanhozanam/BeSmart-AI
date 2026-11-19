@@ -339,7 +339,8 @@ class _ChatScreenState extends State<ChatScreen> {
             builder: (context, modelProvider, _) {
               if (modelProvider.currentModel.status == ModelStatus.error ||
                   modelProvider.currentModel.status == ModelStatus.loadFailed ||
-                  modelProvider.currentModel.status == ModelStatus.corrupted) {
+                  modelProvider.currentModel.status == ModelStatus.corrupted ||
+                  modelProvider.currentModel.status == ModelStatus.unverified) {
                 return Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

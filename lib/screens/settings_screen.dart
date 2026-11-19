@@ -322,18 +322,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (model.status == ModelStatus.error ||
         model.status == ModelStatus.loadFailed ||
-        model.status == ModelStatus.corrupted) {
+        model.status == ModelStatus.corrupted ||
+        model.status == ModelStatus.unverified) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.error_rounded, color: AppColors.errorText, size: 20),
-              SizedBox(width: 8),
+              const Icon(Icons.error_rounded, color: AppColors.errorText, size: 20),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Download failed',
-                  style: TextStyle(
+                  model.status == ModelStatus.unverified
+                      ? 'Model needs a clean download'
+                      : 'Download failed',
+                  style: const TextStyle(
                     color: AppColors.errorText,
                     fontSize: 15,
                   ),

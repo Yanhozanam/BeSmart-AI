@@ -14,6 +14,11 @@ enum ModelStatus {
   /// running, or the file was installed but never loaded.
   notLoaded,
 
+  /// A model file is installed but failed the startup trust check: its size is
+  /// not the exact catalog size, or its verification marker is missing or
+  /// stale. It is deliberately not loaded; the user must download it again.
+  unverified,
+
   downloading,
   ready,
 
@@ -103,8 +108,9 @@ class ModelInfo {
 
   bool get isReady => status == ModelStatus.ready;
 
-  /// The failure text, when [status] is [ModelStatus.error] or
-  /// [ModelStatus.loadFailed].
+  /// The failure text, when [status] is [ModelStatus.error],
+  /// [ModelStatus.loadFailed], [ModelStatus.corrupted] or
+  /// [ModelStatus.unverified].
   String? get error => errorMessage;
 
   /// Download size of [tier] in decimal megabytes, from the catalog.
@@ -177,7 +183,7 @@ class ModelManager {
   String _modelDirPath = '';
   bool _downloadCanceled = false;
   ModelTier? _loadedTier;
-  /// True only in tests: skips the on-disk model size check. Always false in a
+  /// True only in tests: skips the startup trust check. Always false in a
   /// release build, where the factory below forces it off.
   final bool _skipModelVerification;
   int _activeGenerations = 0;
@@ -228,30 +234,65 @@ class ModelManager {
         debugPrint('[ModelManager] Lite model load failed during init: $e');
       }
     } else {
-      _updateStatus(ModelInfo(
-        status: ModelStatus.missing,
-        tier: tier,
-      ));
+      // A file that is installed but fails the trust check is not "missing".
+      // Report it as unverified with the reason instead of silently
+      // downloading again, so the student knows why the model was rejected.
+      final reason = await _untrustedReason(tier) ??
+          await _untrustedReason(ModelTier.lite);
+      if (reason != null) {
+        _updateStatus(ModelInfo(
+          status: ModelStatus.unverified,
+          displayName: ModelConfig.modelNameForTier(tier),
+          errorMessage: reason,
+          tier: tier,
+        ));
+      } else {
+        _updateStatus(ModelInfo(
+          status: ModelStatus.missing,
+          tier: tier,
+        ));
+      }
     }
   }
 
-  /// Test instances may skip the on-disk size check so a switch can be driven
+  /// Test instances may skip the startup trust check so a switch can be driven
   /// entirely by fake services. Production always verifies the file.
   Future<bool> _modelAvailable(ModelTier tier) async {
     if (_skipModelVerification) return true;
     return _verifyModel(tier);
   }
 
+  /// Startup trust: exact catalog size AND a matching verification marker.
+  /// No hashing happens here; see [ModelIntegrity.trustFailure].
   Future<bool> _verifyModel(ModelTier tier) async {
     final modelPath = await ModelConfig.modelPathForTier(tier);
+    return ModelIntegrity.isTrusted(
+      File(modelPath),
+      tierName: tier.name,
+      expectedSize: _integrity.sizeForTier(tier),
+      expectedSha256: _integrity.sha256ForTier(tier),
+    );
+  }
+
+  /// Why an installed [tier] file will not be trusted at startup.
+  ///
+  /// Null means either no file is installed (a plain missing state, not a
+  /// trust problem) or the file passes the trust check.
+  Future<String?> _untrustedReason(ModelTier tier) async {
+    if (_skipModelVerification) return null;
+    final modelPath = await ModelConfig.modelPathForTier(tier);
     final modelFile = File(modelPath);
-    if (!await modelFile.exists()) return false;
-    try {
-      final size = await modelFile.length();
-      return size >= ModelConfig.expectedSizeBytesForTier(tier) - 1024;
-    } catch (_) {
-      return false;
-    }
+    if (!await modelFile.exists()) return null;
+
+    final failure = await ModelIntegrity.trustFailure(
+      modelFile,
+      tierName: tier.name,
+      expectedSize: _integrity.sizeForTier(tier),
+      expectedSha256: _integrity.sha256ForTier(tier),
+    );
+    if (failure == null) return null;
+    return 'The ${ModelConfig.modelNameForTier(tier)} model cannot be trusted: '
+        '$failure. Download it again.';
   }
 
   /// Marks [tier] as the model a later download should install. The service
@@ -277,12 +318,19 @@ class ModelManager {
       final modelPath = await ModelConfig.modelPathForTier(tier);
       final modelFile = File(modelPath);
       if (await modelFile.exists()) {
-        final size = await modelFile.length();
-        if (size >= ModelConfig.expectedSizeBytesForTier(tier) - 1024) {
+        // An installed file is reused only when startup would trust it. A file
+        // that fails the trust check is replaced, never loaded.
+        final bool trusted = await ModelIntegrity.isTrusted(
+          modelFile,
+          tierName: tier.name,
+          expectedSize: _integrity.sizeForTier(tier),
+          expectedSha256: _integrity.sha256ForTier(tier),
+        );
+        if (trusted) {
           await _loadModel(tier: tier);
           return;
         }
-        await modelFile.delete();
+        await ModelIntegrity.deleteFileAndMarker(modelFile);
       }
 
       final partialPath = modelPath + '.part';
@@ -596,8 +644,11 @@ class ModelManager {
         debugPrint('[ModelManager] Model reload failed: $e');
       }
     } else if (_loadedTier == null) {
+      final reason = await _untrustedReason(tier) ??
+          await _untrustedReason(ModelTier.lite);
       _updateStatus(ModelInfo(
-        status: ModelStatus.missing,
+        status: reason == null ? ModelStatus.missing : ModelStatus.unverified,
+        errorMessage: reason,
         tier: tier,
       ));
     } else {
