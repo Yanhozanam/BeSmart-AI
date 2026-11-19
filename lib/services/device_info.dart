@@ -38,20 +38,31 @@ class DeviceInfo {
   static Future<int> _estimateFreeStorage() async {
     try {
       final dir = await getApplicationDocumentsDirectory();
-      final result = await Process.run('df', ['-k', dir.path]);
-      if (result.exitCode == 0) {
-        final lines = result.stdout.toString().trim().split('\n');
-        if (lines.length >= 2) {
-          final parts = lines.last.trim().split(RegExp(r'\s+'));
-          if (parts.length >= 4) {
-            final kB = int.tryParse(parts[3]);
-            if (kB != null) return kB ~/ 1024;
-          }
-        }
-      }
+      final bytes = await freeBytesAt(dir.path);
+      if (bytes != null) return bytes ~/ (1024 * 1024);
     } catch (e) {
       debugPrint('[DeviceInfo] Storage detection failed: $e');
     }
     return 2048;
+  }
+
+  /// Free bytes on the volume holding [path], or null when it cannot be read.
+  ///
+  /// `df` is already used by [_estimateFreeStorage]; this keeps the fallback
+  /// copy from needing a new dependency just to check free space.
+  static Future<int?> freeBytesAt(String path) async {
+    try {
+      final result = await Process.run('df', ['-k', path]);
+      if (result.exitCode != 0) return null;
+      final lines = result.stdout.toString().trim().split('\n');
+      if (lines.length < 2) return null;
+      final parts = lines.last.trim().split(RegExp(r'\s+'));
+      if (parts.length < 4) return null;
+      final kB = int.tryParse(parts[3]);
+      return kB == null ? null : kB * 1024;
+    } catch (e) {
+      debugPrint('[DeviceInfo] Storage detection failed: $e');
+      return null;
+    }
   }
 }
