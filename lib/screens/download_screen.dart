@@ -51,7 +51,8 @@ class _DownloadScreenState extends State<DownloadScreen> {
       _currentTier = info.tier;
       _total = ModelConfig.expectedSizeBytesForTier(info.tier);
       _progress = info.progress;
-      if (info.status == ModelStatus.error) {
+      if (info.status == ModelStatus.error ||
+          info.status == ModelStatus.loadFailed) {
         _hasError = true;
         _isDownloading = false;
         _errorMessage = info.errorMessage ?? '';

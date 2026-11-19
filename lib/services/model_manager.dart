@@ -6,13 +6,20 @@ import 'device_info.dart';
 import 'llm_service.dart';
 
 enum ModelStatus {
-  unavailable,
+  /// No model file is installed for the selected tier.
+  missing,
 
-  /// A model file may exist, but no backend is loaded yet. Also the state
-  /// during startup load, before it can succeed or fail.
+  /// A model file exists, but no backend is loaded yet: the startup load is
+  /// running, or the file was installed but never loaded.
   notLoaded,
+
   downloading,
   ready,
+
+  /// The last load attempt failed; the file may still be present.
+  loadFailed,
+
+  /// A download (or another operation) failed.
   error,
 }
 
@@ -82,7 +89,7 @@ class ModelInfo {
   final ModelTier tier;
 
   const ModelInfo({
-    this.status = ModelStatus.unavailable,
+    this.status = ModelStatus.missing,
     this.displayName = '',
     this.progress = 0.0,
     this.errorMessage,
@@ -91,7 +98,8 @@ class ModelInfo {
 
   bool get isReady => status == ModelStatus.ready;
 
-  /// The failure text, when [status] is [ModelStatus.error].
+  /// The failure text, when [status] is [ModelStatus.error] or
+  /// [ModelStatus.loadFailed].
   String? get error => errorMessage;
 
   /// Download size of [tier] in decimal megabytes, from the catalog.
@@ -178,7 +186,7 @@ class ModelManager {
   Future<void> initialize({ModelTier tier = ModelTier.standard}) async {
     // Published synchronously, before the first await, so the first frame can
     // show a loading state instead of a "model missing" call to action.
-    _info = _info.copyWith(status: ModelStatus.notLoaded);
+    _updateStatus(_info.copyWith(status: ModelStatus.notLoaded));
     _modelDirPath = await ModelConfig.modelDirectory;
     _info = _info.copyWith(tier: tier);
 
@@ -208,7 +216,7 @@ class ModelManager {
       }
     } else {
       _updateStatus(ModelInfo(
-        status: ModelStatus.unavailable,
+        status: ModelStatus.missing,
         tier: tier,
       ));
     }
@@ -339,7 +347,7 @@ class ModelManager {
           // Always publish the cancelled state, otherwise listeners stay on
           // 'downloading' until the app restarts.
           _updateStatus(ModelInfo(
-            status: ModelStatus.unavailable,
+            status: ModelStatus.missing,
             displayName: ModelConfig.modelNameForTier(tier),
             tier: tier,
           ));
@@ -496,7 +504,7 @@ class ModelManager {
         ));
       } else {
         _updateStatus(ModelInfo(
-          status: ModelStatus.error,
+          status: ModelStatus.loadFailed,
           displayName: ModelConfig.modelNameForTier(tier),
           errorMessage: e.toString(),
           tier: tier,
@@ -540,7 +548,7 @@ class ModelManager {
       }
     } else if (_loadedTier == null) {
       _updateStatus(ModelInfo(
-        status: ModelStatus.unavailable,
+        status: ModelStatus.missing,
         tier: tier,
       ));
     } else {

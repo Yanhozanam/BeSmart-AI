@@ -320,7 +320,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final model = provider.currentModel;
     final tier = provider.currentTier;
 
-    if (model.status == ModelStatus.error) {
+    if (model.status == ModelStatus.error ||
+        model.status == ModelStatus.loadFailed) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

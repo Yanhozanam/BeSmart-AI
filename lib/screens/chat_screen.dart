@@ -337,7 +337,8 @@ class _ChatScreenState extends State<ChatScreen> {
         children: [
           Consumer<ModelProvider>(
             builder: (context, modelProvider, _) {
-              if (modelProvider.currentModel.status == ModelStatus.error) {
+              if (modelProvider.currentModel.status == ModelStatus.error ||
+                  modelProvider.currentModel.status == ModelStatus.loadFailed) {
                 return Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -365,7 +366,8 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 );
               }
-              if (modelProvider.currentModel.status == ModelStatus.unavailable) {
+              if (modelProvider.currentModel.status == ModelStatus.missing ||
+                  modelProvider.currentModel.status == ModelStatus.notLoaded) {
                 return Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

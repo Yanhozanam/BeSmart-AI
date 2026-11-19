@@ -36,6 +36,14 @@ class ModelService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The manager's reason for not being ready, kept as reported so callers can
+  /// tell a missing file, a model that is not loaded yet, and a failed load
+  /// apart. The manager only reports [ModelStatus.ready] when it can answer.
+  ModelStatus get _notReadyStatus {
+    final status = _manager.info.status;
+    return status == ModelStatus.ready ? ModelStatus.notLoaded : status;
+  }
+
   Future<ModelSwitchOutcome> setTier(ModelTier tier) async {
     // Never dispose a model while its answer is streaming: the generation
     // owns the live service until it ends.
@@ -50,7 +58,7 @@ class ModelService extends ChangeNotifier {
     // manager actually holds rather than the requested tier.
     final info = _manager.info;
     _currentModel = info.copyWith(
-      status: _manager.isReady ? ModelStatus.ready : ModelStatus.unavailable,
+      status: _manager.isReady ? ModelStatus.ready : _notReadyStatus,
     );
     notifyListeners();
     return _manager.isReady && info.tier == tier
@@ -84,7 +92,7 @@ class ModelService extends ChangeNotifier {
     _manager.selectTier(tier);
     _currentModel = _currentModel.copyWith(
       tier: tier,
-      status: ModelStatus.unavailable,
+      status: ModelStatus.missing,
     );
     notifyListeners();
   }
@@ -119,7 +127,7 @@ class ModelService extends ChangeNotifier {
     } on ActiveModelDeletionRefused {
       return false;
     }
-    _currentModel = _currentModel.copyWith(status: ModelStatus.unavailable);
+    _currentModel = _currentModel.copyWith(status: ModelStatus.missing);
     notifyListeners();
     return true;
   }
@@ -128,7 +136,7 @@ class ModelService extends ChangeNotifier {
     if (_manager.isReady) {
       _currentModel = _currentModel.copyWith(status: ModelStatus.ready);
     } else {
-      _currentModel = _currentModel.copyWith(status: ModelStatus.unavailable);
+      _currentModel = _currentModel.copyWith(status: _notReadyStatus);
     }
     notifyListeners();
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -29,14 +30,14 @@ void main() {
     }
   });
 
-  test('a fresh service reports the default tier as not loaded', () {
+  test('a fresh service reports no model file', () {
     final manager = ModelManager.forTesting(
       skipModelVerification: true,
       createService: (_, __, tier) => RecordingLLMService(tokens: [tier.name]),
     );
     final service = svc.ModelService(manager: manager);
 
-    expect(service.currentModel.status, svc.ModelStatus.unavailable);
+    expect(service.currentModel.status, svc.ModelStatus.missing);
     expect(service.currentModel.tier, ModelTier.standard);
     expect(service.currentModel.progress, 0.0);
     expect(service.isModelReady(ModelTier.standard), isFalse);
@@ -48,7 +49,7 @@ void main() {
       createService: (_, __, tier) => RecordingLLMService(tokens: [tier.name]),
     );
     final service = svc.ModelService(manager: manager);
-    expect(service.currentModel.status, svc.ModelStatus.unavailable);
+    expect(service.currentModel.status, svc.ModelStatus.missing);
 
     await manager.loadModelForTesting(tier: ModelTier.lite);
     await pumpAsync();
@@ -60,7 +61,7 @@ void main() {
     expect(service.isModelReady(ModelTier.standard), isFalse);
   });
 
-  test('a failed load moves the state to error and stays not ready', () async {
+  test('a failed load reports loadFailed and stays not ready', () async {
     final manager = ModelManager.forTesting(
       skipModelVerification: true,
       createService: (_, __, ___) => RecordingLLMService(
@@ -75,9 +76,69 @@ void main() {
     );
     await pumpAsync();
 
-    expect(service.currentModel.status, svc.ModelStatus.error);
+    expect(service.currentModel.status, svc.ModelStatus.loadFailed);
+    expect(service.currentModel.status, isNot(svc.ModelStatus.missing),
+        reason: 'the file was present; only the load failed');
     expect(service.currentModel.error, contains('weights unreadable'));
     expect(service.isModelReady(ModelTier.lite), isFalse);
+
+    await service.loadState();
+    expect(service.currentModel.status, svc.ModelStatus.loadFailed,
+        reason: 'loadState must keep the failure reason, not collapse it');
+  });
+
+  test('a failed switch with nothing loaded reports loadFailed', () async {
+    final manager = ModelManager.forTesting(
+      skipModelVerification: true,
+      createService: (_, __, ___) => RecordingLLMService(
+        initializeError: StateError('weights unreadable'),
+      ),
+    );
+    final service = svc.ModelService(manager: manager);
+
+    final outcome = await service.setTier(ModelTier.lite);
+    await pumpAsync();
+
+    expect(outcome, svc.ModelSwitchOutcome.failed);
+    expect(service.currentModel.status, svc.ModelStatus.loadFailed);
+    expect(service.currentModel.status, isNot(svc.ModelStatus.notLoaded),
+        reason: 'a load that threw is a failure, not a pending load');
+  });
+
+  test('an installed model that is still loading reports not loaded, not missing',
+      () async {
+    final gated = GatedLLMService(
+      tier: ModelTier.lite,
+      probe: ConcurrencyProbe(),
+    );
+    final manager = ModelManager.forTesting(
+      skipModelVerification: true,
+      createService: (_, __, ___) => gated,
+    );
+    final service = svc.ModelService(manager: manager);
+
+    unawaited(manager.initialize(tier: ModelTier.lite));
+    await pumpAsync();
+
+    expect(manager.info.status, svc.ModelStatus.notLoaded);
+    expect(service.currentModel.status, svc.ModelStatus.notLoaded);
+    expect(service.currentModel.status, isNot(svc.ModelStatus.missing),
+        reason: 'the file exists; it is simply not loaded yet');
+    expect(service.isModelReady(ModelTier.lite), isFalse);
+  });
+
+  test('a missing file reports missing, not load failed', () async {
+    final manager = ModelManager.forTesting(
+      createService: (_, __, ___) =>
+          RecordingLLMService(tokens: const <String>[]),
+    );
+
+    final reloaded = await manager.reloadModel(tier: ModelTier.lite);
+    await pumpAsync();
+
+    expect(reloaded, isFalse);
+    expect(manager.info.status, svc.ModelStatus.missing);
+    expect(manager.info.status, isNot(svc.ModelStatus.loadFailed));
   });
 
   test('a tier switch readies the new tier', () async {
@@ -110,7 +171,7 @@ void main() {
     service.selectTierForDownload(ModelTier.standard);
 
     expect(service.currentTier, ModelTier.standard);
-    expect(service.currentModel.status, svc.ModelStatus.unavailable);
+    expect(service.currentModel.status, svc.ModelStatus.missing);
     // The download target changed, but Lite is still the model that answers.
     expect(manager.activeTier, ModelTier.lite);
     expect(await manager.generateStream('q').toList(), ['lite']);
