@@ -68,6 +68,34 @@ void main() {
     );
   });
 
+  test('each tier is pinned to an immutable commit with a 64-hex digest', () {
+    final revisions = <ModelTier, String>{
+      ModelTier.lite: ModelConfig.liteRevision,
+      ModelTier.standard: ModelConfig.stdRevision,
+    };
+    final sha = RegExp(r'^[0-9a-f]{64}$');
+    final commit = RegExp(r'^[0-9a-f]{40}$');
+
+    for (final tier in ModelTier.values) {
+      final revision = revisions[tier]!;
+      expect(commit.hasMatch(revision), isTrue,
+          reason: 'tier $tier must pin a full 40-hex commit, got "$revision"');
+
+      final url = ModelConfig.downloadUrlForTier(tier);
+      expect(url, contains('/resolve/$revision/'),
+          reason: 'tier $tier must use the immutable resolve/<commit>/ form');
+      expect(url, isNot(contains('/resolve/main/')),
+          reason: 'main moves; a pinned commit does not');
+      expect(url, endsWith('/${ModelConfig.fileNameForTier(tier)}'));
+
+      final digest = ModelConfig.sha256ForTier(tier);
+      expect(sha.hasMatch(digest), isTrue,
+          reason: 'tier $tier sha256 must be 64 lowercase hex characters, '
+              'got "$digest"');
+      expect(ModelConfig.expectedSizeBytesForTier(tier), greaterThan(0));
+    }
+  });
+
   test('the displayed size is the formatter applied to the catalog bytes', () {
     // Values verified with HTTP HEAD Content-Length on both download URLs.
     const expected = <ModelTier, String>{
