@@ -20,6 +20,8 @@ class _DownloadScreenState extends State<DownloadScreen> {
   int _received = 0;
   int _total = 0;
   bool _isDownloading = false;
+  bool _isVerifying = false;
+  bool _canVerify = false;
   bool _hasError = false;
   String _errorMessage = '';
   bool _isLoadError = false;
@@ -61,9 +63,11 @@ class _DownloadScreenState extends State<DownloadScreen> {
         _isLoadError = info.status == ModelStatus.loadFailed ||
             (info.status == ModelStatus.error && _progress >= 1.0);
         _isTrustError = false;
+        _isVerifying = false;
       } else if (info.status == ModelStatus.unverified) {
-        // An installed file failed the startup trust check. Show why and wait
-        // for Retry instead of silently downloading 924 MB+ in the background.
+        // An installed file failed the startup trust check. Show why and
+        // offer a one-time in-place verification instead of silently
+        // downloading 924 MB+ in the background.
         _isDownloading = false;
         _hasError = true;
         _errorMessage = info.errorMessage ?? '';
@@ -71,14 +75,29 @@ class _DownloadScreenState extends State<DownloadScreen> {
         _isTrustError = true;
       } else if (info.status == ModelStatus.ready) {
         _isDownloading = false;
+        _isVerifying = false;
         _navigateToChat();
       } else if (info.status == ModelStatus.downloading) {
         _isDownloading = true;
         _hasError = false;
         _errorMessage = '';
         _isLoadError = false;
+        _isVerifying = false;
       }
     });
+    // The verify action is only valid while the file keeps the exact catalog
+    // size. Skip the stat while our own progress updates stream in.
+    if (info.status == ModelStatus.unverified && !_isVerifying) {
+      unawaited(_refreshCanVerify());
+    }
+  }
+
+  Future<void> _refreshCanVerify() async {
+    final bool canVerify =
+        await ModelManager().canVerifyModel(_currentTier);
+    if (mounted && canVerify != _canVerify) {
+      setState(() => _canVerify = canVerify);
+    }
   }
 
   Future<void> _checkAndStart() async {
@@ -94,6 +113,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
         _errorMessage = info.errorMessage ?? '';
         _isTrustError = true;
       });
+      await _refreshCanVerify();
       return;
     }
 
@@ -174,7 +194,74 @@ class _DownloadScreenState extends State<DownloadScreen> {
     _startDownload();
   }
 
+  /// Hashes the installed file in place; no bytes are downloaded.
+  Future<void> _onVerify() async {
+    final ModelTier tier = _currentTier;
+    setState(() {
+      _isVerifying = true;
+      _canVerify = false;
+      _progress = 0.0;
+      _received = 0;
+      _total = ModelConfig.expectedSizeBytesForTier(tier);
+    });
+
+    try {
+      final bool verified = await ModelManager().verifyExistingModel(
+        tier: tier,
+        onProgress: (int bytesHashed, int total) {
+          if (!mounted) return;
+          setState(() {
+            _received = bytesHashed;
+            _total = total;
+            _progress = total == 0 ? 1.0 : bytesHashed / total;
+          });
+        },
+      );
+      if (!mounted) return;
+      if (!verified && ModelManager().info.status == ModelStatus.unverified) {
+        // Cancelled: the file is untouched, so offer verification again.
+        setState(() {
+          _isVerifying = false;
+          _hasError = true;
+          _isTrustError = true;
+          _errorMessage = ModelManager().info.errorMessage ?? '';
+          _progress = 0.0;
+          _received = 0;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isVerifying = false;
+          _hasError = true;
+          _isLoadError = true;
+          _isTrustError = false;
+          _errorMessage = e.toString();
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isVerifying = false);
+        unawaited(_refreshCanVerify());
+      }
+    }
+  }
+
   void _onCancel() {
+    if (_isVerifying) {
+      ModelManager().cancelVerification();
+      setState(() {
+        _isVerifying = false;
+        _progress = 0.0;
+        _received = 0;
+        _hasError = true;
+        _isTrustError = true;
+        _errorMessage =
+            ModelManager().info.errorMessage ?? 'Verification cancelled.';
+      });
+      unawaited(_refreshCanVerify());
+      return;
+    }
     ModelManager().cancelDownload();
     setState(() {
       _isDownloading = false;
@@ -306,7 +393,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
                 const SizedBox(height: 12),
                 _buildStatusText(tierName, modelName, isLargeDownload),
                 const SizedBox(height: 40),
-                if (_isDownloading || _progress > 0) ...[
+                if (_isDownloading || _isVerifying || _progress > 0) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: LinearProgressIndicator(
@@ -346,12 +433,12 @@ class _DownloadScreenState extends State<DownloadScreen> {
                       ),
                     ),
                   ],
-                  if (_isDownloading) ...[
+                  if (_isDownloading || _isVerifying) ...[
                     const SizedBox(height: 16),
                     OutlinedButton.icon(
                       onPressed: _onCancel,
                       icon: const Icon(Icons.stop_rounded, size: 18),
-                      label: const Text('Cancel'),
+                      label: Text(_isVerifying ? 'Cancel verification' : 'Cancel'),
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: AppColors.errorText.withValues(alpha: 0.5)),
                         foregroundColor: AppColors.errorText,
@@ -374,6 +461,14 @@ class _DownloadScreenState extends State<DownloadScreen> {
   }
 
   Widget _buildStatusText(String tierName, String modelName, bool isLargeDownload) {
+    if (_isVerifying) {
+      return const Text(
+        'Verifying the installed model...\n'
+        'This checks the file already on your phone.',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+      );
+    }
     if (_hasError && _isLoadError) {
       return const Text(
         'Model downloaded but could not be loaded.\n'
@@ -484,18 +579,39 @@ class _DownloadScreenState extends State<DownloadScreen> {
               foregroundColor: AppColors.textSecondary,
             ),
           ),
-        ] else ...[
-          FilledButton.icon(
-            onPressed: _isDownloading ? null : _onRetry,
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Retry'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.background,
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-            ),
+        ] else
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              FilledButton.icon(
+                onPressed: _isDownloading || _isVerifying ? null : _onRetry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Retry'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.background,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+                ),
+              ),
+              // Only an unverified state with an exact-size file can be
+              // checked in place; everything else still needs a download.
+              if (_isTrustError && _canVerify)
+                OutlinedButton.icon(
+                  onPressed: _isDownloading || _isVerifying ? null : _onVerify,
+                  icon: const Icon(Icons.fact_check_rounded),
+                  label: const Text('Verify existing file'),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppColors.divider),
+                    foregroundColor: AppColors.primary,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  ),
+                ),
+            ],
           ),
-        ],
       ],
     );
   }

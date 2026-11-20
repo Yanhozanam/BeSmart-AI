@@ -25,6 +25,17 @@ const ModelIntegrityConfig productionModelIntegrity = ModelIntegrityConfig(
   sha256ForTier: ModelConfig.sha256ForTier,
 );
 
+/// Thrown when a caller cancels an in-progress hash.
+///
+/// Cancellation is not a corruption finding: the file is left exactly as it
+/// was and no marker is written.
+class ModelIntegrityCancelled implements Exception {
+  const ModelIntegrityCancelled();
+
+  @override
+  String toString() => 'ModelIntegrityCancelled: hashing was cancelled';
+}
+
 /// Chunked SHA-256 and the sidecar that lets startup trust a verified file.
 class ModelIntegrity {
   /// SHA-256 of [file] as lowercase hex.
@@ -32,11 +43,29 @@ class ModelIntegrity {
   /// The file is streamed through the chunked conversion, so its bytes are
   /// never all resident in memory. This is what keeps a 1.7 GB model from
   /// exhausting a 4 GB phone during verification.
-  static Future<String> hashFile(File file) async {
+  ///
+  /// [onProgress] receives the cumulative number of bytes hashed, so a caller
+  /// can show progress without buffering the file. [shouldCancel] is polled
+  /// between chunks; when it returns true this throws [ModelIntegrityCancelled].
+  static Future<String> hashFile(
+    File file, {
+    void Function(int bytesHashed)? onProgress,
+    bool Function()? shouldCancel,
+  }) async {
     final _DigestSink sink = _DigestSink();
     final ByteConversionSink input = sha256.startChunkedConversion(sink);
+    int bytesHashed = 0;
     await for (final List<int> chunk in file.openRead()) {
+      if (shouldCancel?.call() ?? false) {
+        throw const ModelIntegrityCancelled();
+      }
       input.add(chunk);
+      bytesHashed += chunk.length;
+      onProgress?.call(bytesHashed);
+    }
+    // A cancel requested during the final chunk must still win.
+    if (shouldCancel?.call() ?? false) {
+      throw const ModelIntegrityCancelled();
     }
     input.close();
     final Digest? digest = sink.value;

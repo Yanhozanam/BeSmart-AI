@@ -182,6 +182,7 @@ class ModelManager {
   ModelInfo _info = const ModelInfo();
   String _modelDirPath = '';
   bool _downloadCanceled = false;
+  bool _verifyCanceled = false;
   ModelTier? _loadedTier;
   /// True only in tests: skips the startup trust check. Always false in a
   /// release build, where the factory below forces it off.
@@ -485,6 +486,121 @@ class ModelManager {
       sha256Hex: actual,
     );
     return true;
+  }
+
+  /// True when [tier] has an installed file whose size is exactly the catalog
+  /// size. Such a file can be verified in place instead of downloading it
+  /// again; a wrong-size file cannot, because the check could never match.
+  Future<bool> canVerifyModel(ModelTier tier) async {
+    final modelPath = await ModelConfig.modelPathForTier(tier);
+    final modelFile = File(modelPath);
+    try {
+      if (!await modelFile.exists()) return false;
+      return await modelFile.length() == _integrity.sizeForTier(tier);
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  /// Hashes an already-installed [tier] file against the catalog digest.
+  ///
+  /// This is the one-time escape hatch for the [ModelStatus.unverified] state:
+  /// a file can be present and exactly the right size yet still have no marker.
+  /// Hashing it in chunks decides whether those bytes are the catalog bytes.
+  ///
+  /// On a match a marker is written and the model is loaded. On a mismatch the
+  /// file and its marker are deleted and the status becomes
+  /// [ModelStatus.corrupted]. [cancelVerification] during the hash leaves the
+  /// file untouched with no marker and returns false.
+  ///
+  /// [onProgress] receives the cumulative bytes hashed and the catalog size.
+  Future<bool> verifyExistingModel({
+    ModelTier tier = ModelTier.standard,
+    void Function(int bytesHashed, int totalBytes)? onProgress,
+  }) async {
+    _verifyCanceled = false;
+    _info = _info.copyWith(tier: tier);
+    final modelPath = await ModelConfig.modelPathForTier(tier);
+    final modelFile = File(modelPath);
+    final expectedSize = _integrity.sizeForTier(tier);
+    final expectedSha256 = _integrity.sha256ForTier(tier);
+
+    // The action is only offered for an exact-size file, but guard here too so
+    // a direct call cannot spend minutes hashing a file that cannot match.
+    if (!await modelFile.exists() || await modelFile.length() != expectedSize) {
+      return false;
+    }
+
+    // Keep the user-facing trust reason while the hash runs, so cancelling
+    // returns to the same unverified state instead of inventing a new error.
+    final String pendingReason = _info.status == ModelStatus.unverified
+        ? (_info.errorMessage ?? '')
+        : 'The installed ${ModelConfig.modelNameForTier(tier)} model has not '
+            'been verified yet.';
+
+    void publishProgress(int bytesHashed) {
+      _updateStatus(ModelInfo(
+        status: ModelStatus.unverified,
+        displayName: ModelConfig.modelNameForTier(tier),
+        progress: expectedSize == 0
+            ? 1.0
+            : (bytesHashed / expectedSize).clamp(0.0, 1.0),
+        errorMessage: pendingReason,
+        tier: tier,
+      ));
+    }
+
+    publishProgress(0);
+
+    final String actual;
+    try {
+      actual = await ModelIntegrity.hashFile(
+        modelFile,
+        onProgress: (int bytesHashed) {
+          publishProgress(bytesHashed);
+          onProgress?.call(bytesHashed, expectedSize);
+        },
+        shouldCancel: () => _verifyCanceled,
+      );
+    } on ModelIntegrityCancelled {
+      // The bytes on disk are unchanged and no marker was written.
+      _updateStatus(ModelInfo(
+        status: ModelStatus.unverified,
+        displayName: ModelConfig.modelNameForTier(tier),
+        progress: 0.0,
+        errorMessage: pendingReason,
+        tier: tier,
+      ));
+      return false;
+    }
+
+    if (actual != expectedSha256) {
+      await ModelIntegrity.deleteFileAndMarker(modelFile);
+      _updateStatus(ModelInfo(
+        status: ModelStatus.corrupted,
+        displayName: ModelConfig.modelNameForTier(tier),
+        progress: 1.0,
+        errorMessage:
+            'The installed model failed its checksum and was deleted. '
+            'Download it again.',
+        tier: tier,
+      ));
+      return false;
+    }
+
+    await ModelIntegrity.writeMarker(
+      modelFile,
+      tierName: tier.name,
+      size: expectedSize,
+      sha256Hex: actual,
+    );
+    await _loadModel(tier: tier);
+    return true;
+  }
+
+  /// Stops an in-flight [verifyExistingModel] between chunks.
+  void cancelVerification() {
+    _verifyCanceled = true;
   }
 
   Future<void> cancelDownload() async {
