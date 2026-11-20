@@ -338,8 +338,13 @@ class ModelManager {
       int startByte = 0;
       if (await partialFile.exists()) {
         startByte = await partialFile.length();
-        if (startByte >= ModelConfig.expectedSizeBytesForTier(tier) - 1024) {
+        if (startByte >= _integrity.sizeForTier(tier) - 1024) {
+          // The prefix was written by an earlier session, so it is hashed in
+          // full before it is allowed to load, exactly like a fresh download.
           await partialFile.rename(modelFile.path);
+          if (!await _verifyDownloaded(tier, modelFile)) {
+            return;
+          }
           await _loadModel(tier: tier);
           return;
         }
@@ -424,9 +429,9 @@ class ModelManager {
               throw Exception('Downloaded file is too small - download may have failed');
             }
             await partialFile.rename(modelFile.path);
-            // Fresh downloads are hashed before they are ever loaded.
-            if (effectiveStartByte == 0 &&
-                !await _verifyDownloaded(tier, modelFile)) {
+            // Every finished download is hashed before it is ever loaded,
+            // whether the bytes came from one request or a resumed transfer.
+            if (!await _verifyDownloaded(tier, modelFile)) {
               return;
             }
             await _loadModel(tier: tier);
