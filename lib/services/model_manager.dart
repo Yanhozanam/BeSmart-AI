@@ -259,24 +259,35 @@ class ModelManager {
   /// refused in that window so the model cannot be disposed mid-answer.
   bool get isGenerating => _activeGenerations > 0;
 
-  String get _appModelPath => '$_modelDirPath/${ModelConfig.fileNameForTier(_info.tier)}';
   String get _partialModelPath => '$_modelDirPath/${ModelConfig.fileNameForTier(_info.tier)}.part';
 
   Future<void> initialize({ModelTier tier = ModelTier.standard}) async {
-    // Published synchronously, before the first await, so the first frame can
-    // show a loading state instead of a "model missing" call to action.
-    _updateStatus(_info.copyWith(status: ModelStatus.notLoaded));
-    _modelDirPath = await ModelConfig.modelDirectory;
-    _info = _info.copyWith(tier: tier);
+    final ModelTier? live = _loadedTier;
+    final bool liveReady = live != null && _info.isReady;
 
-    debugPrint('[ModelManager] Model path: $_appModelPath');
-    final modelFile = File(_appModelPath);
+    // Published synchronously, before the first await, so the first frame can
+    // show a loading state instead of a "model missing" call to action. A live
+    // model is never announced as gone: a switch that cannot complete leaves
+    // it serving.
+    if (!liveReady) {
+      _updateStatus(_info.copyWith(status: ModelStatus.notLoaded));
+    }
+
+    _modelDirPath = await ModelConfig.modelDirectory;
+    if (!liveReady) {
+      _info = _info.copyWith(tier: tier);
+    }
+
+    final String requestedPath =
+        '$_modelDirPath/${ModelConfig.fileNameForTier(tier)}';
+    debugPrint('[ModelManager] Model path: $requestedPath');
+    final modelFile = File(requestedPath);
     debugPrint('[ModelManager] File exists: ${await modelFile.exists()}');
     if (await modelFile.exists()) {
       debugPrint('[ModelManager] File size: ${await modelFile.length()} bytes');
       debugPrint('[ModelManager] Expected size: ${ModelConfig.expectedSizeBytesForTier(tier)} bytes');
     } else {
-      debugPrint('[ModelManager] Model file not found at $_appModelPath');
+      debugPrint('[ModelManager] Model file not found at $requestedPath');
     }
 
     if (await _modelAvailable(tier)) {
@@ -286,6 +297,19 @@ class ModelManager {
       } catch (e) {
         debugPrint('[ModelManager] Model load failed during init: $e');
       }
+    } else if (live != null) {
+      // The requested tier is not installed. Reloading the tier that is
+      // already live would dispose a working service and put the whole app
+      // back into a loading state for a switch that cannot succeed.
+      _updateStatus(ModelInfo(
+        status: ModelStatus.ready,
+        displayName: ModelConfig.modelNameForTier(live),
+        progress: 1.0,
+        errorMessage:
+            'The ${ModelConfig.modelNameForTier(tier)} model is not installed. '
+            'Still using ${ModelConfig.modelNameForTier(live)}.',
+        tier: live,
+      ));
     } else if (await _modelAvailable(ModelTier.lite)) {
       try {
         await _loadModel(tier: ModelTier.lite);
