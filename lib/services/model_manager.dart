@@ -154,6 +154,11 @@ class ModelManager {
   /// same tier joins the existing future instead of loading again.
   final Map<ModelTier, Future<void>> _pendingLoads = <ModelTier, Future<void>>{};
 
+  /// Downloads already running per tier. A duplicate request for the same tier
+  /// joins the running future: two writers must never open the same `.part`.
+  final Map<ModelTier, Future<void>> _activeDownloads =
+      <ModelTier, Future<void>>{};
+
   ModelManager._internal()
       : _createService = _defaultLLMServiceFactory,
         _createHttpClient = HttpClient.new,
@@ -305,6 +310,33 @@ class ModelManager {
   Future<void> downloadModel({
     void Function(double progress, int received, int total)? onProgress,
     ModelTier tier = ModelTier.standard,
+  }) {
+    // A second caller joins the running transfer. Starting another one would
+    // open a second writer on the same `.part` file, interleave bytes and
+    // guarantee a checksum failure after re-downloading everything.
+    final Future<void>? running = _activeDownloads[tier];
+    if (running != null) return running;
+
+    if (_activeDownloads.isNotEmpty) {
+      return Future<void>.error(StateError(
+        'A download for ${_activeDownloads.keys.first.name} is already '
+        'running; only one model may be downloaded at a time.',
+      ));
+    }
+
+    late final Future<void> future;
+    future = _downloadModel(tier: tier, onProgress: onProgress).whenComplete(() {
+      if (identical(_activeDownloads[tier], future)) {
+        _activeDownloads.remove(tier);
+      }
+    });
+    _activeDownloads[tier] = future;
+    return future;
+  }
+
+  Future<void> _downloadModel({
+    void Function(double progress, int received, int total)? onProgress,
+    required ModelTier tier,
   }) async {
     _downloadCanceled = false;
     _info = _info.copyWith(tier: tier);
