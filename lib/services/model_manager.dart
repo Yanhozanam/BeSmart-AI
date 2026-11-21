@@ -67,6 +67,25 @@ typedef ModelFileDeleter = Future<void> Function(String path);
 
 Future<void> _deletePathOnDisk(String path) => File(path).delete();
 
+/// Hashes one file. Injectable so a test can simulate a read that fails or a
+/// file that disappears part-way through verification.
+typedef ModelHasher = Future<String> Function(
+  File file, {
+  void Function(int bytesHashed)? onProgress,
+  bool Function()? shouldCancel,
+});
+
+Future<String> _hashFileOnDisk(
+  File file, {
+  void Function(int bytesHashed)? onProgress,
+  bool Function()? shouldCancel,
+}) =>
+    ModelIntegrity.hashFile(
+      file,
+      onProgress: onProgress,
+      shouldCancel: shouldCancel,
+    );
+
 /// Creates the concrete service for a model file. Injectable so tests can
 /// drive success/failure deterministically without touching native loading.
 typedef LLMServiceFactory = LLMService Function(
@@ -172,6 +191,9 @@ class ModelManager {
   /// Removes one file. Production deletes from disk; tests inject failures.
   final ModelFileDeleter _deleteFile;
 
+  /// Hashes one file. Production uses [ModelIntegrity.hashFile].
+  final ModelHasher _hashFile;
+
   /// Serializes native loads: only one [_loadModelNow] runs at a time, so two
   /// UI actions cannot initialize two backends against the same context.
   Future<void> _loadQueue = Future<void>.value();
@@ -190,6 +212,7 @@ class ModelManager {
         _createHttpClient = HttpClient.new,
         _integrity = productionModelIntegrity,
         _deleteFile = _deletePathOnDisk,
+        _hashFile = _hashFileOnDisk,
         _skipModelVerification = false;
 
   /// Test-only instance whose model services come from [createService].
@@ -201,10 +224,12 @@ class ModelManager {
     HttpClient Function()? httpClientFactory,
     ModelIntegrityConfig? integrity,
     ModelFileDeleter? deleteFile,
+    ModelHasher? hashFile,
   })  : _createService = createService ?? _defaultLLMServiceFactory,
         _createHttpClient = httpClientFactory ?? HttpClient.new,
         _integrity = integrity ?? productionModelIntegrity,
         _deleteFile = deleteFile ?? _deletePathOnDisk,
+        _hashFile = hashFile ?? _hashFileOnDisk,
         // Compile-time constant in release builds, so this test seam can never
         // be enabled by shipping code: model verification always runs there.
         _skipModelVerification = skipModelVerification && !kReleaseMode;
@@ -525,7 +550,7 @@ class ModelManager {
   /// marker is written for the startup trust check.
   Future<bool> _verifyDownloaded(ModelTier tier, File file) async {
     final String expected = _integrity.sha256ForTier(tier);
-    final String actual = await ModelIntegrity.hashFile(file);
+    final String actual = await _hashFile(file);
     if (actual != expected) {
       await ModelIntegrity.deleteFileAndMarker(file);
       _updateStatus(ModelInfo(
@@ -615,7 +640,7 @@ class ModelManager {
 
     final String actual;
     try {
-      actual = await ModelIntegrity.hashFile(
+      actual = await _hashFile(
         modelFile,
         onProgress: (int bytesHashed) {
           publishProgress(bytesHashed);
@@ -630,6 +655,20 @@ class ModelManager {
         displayName: ModelConfig.modelNameForTier(tier),
         progress: 0.0,
         errorMessage: pendingReason,
+        tier: tier,
+      ));
+      return false;
+    } catch (e) {
+      // A read failure is neither a cancellation nor a corruption finding: the
+      // bytes may still be good. Surface the real reason instead of leaving
+      // the UI on a stale "unverified" (which also offers Verify again) or
+      // letting the screen mislabel it as a memory problem.
+      _updateStatus(ModelInfo(
+        status: ModelStatus.error,
+        displayName: ModelConfig.modelNameForTier(tier),
+        progress: 0.0,
+        errorMessage:
+            'The installed model could not be read while verifying it: $e',
         tier: tier,
       ));
       return false;
