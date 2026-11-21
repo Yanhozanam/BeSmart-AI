@@ -5,6 +5,7 @@ import '../config/model_config.dart';
 import '../providers/chat_provider.dart';
 import '../providers/model_provider.dart';
 import '../services/model_service.dart';
+import '../services/model_manager.dart' show ModelDeletionFailed;
 import '../services/device_info.dart';
 import '../services/storage_service.dart';
 import '../theme/app_colors.dart';
@@ -578,9 +579,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           TextButton(
             onPressed: () async {
-              final deleted = await provider.deleteModel();
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (!deleted && mounted) {
+              try {
+                final deleted = await provider.deleteModel();
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (!deleted && mounted) {
+                  await showDialog<void>(
+                    context: context,
+                    builder: (dialogCtx) => AlertDialog(
+                      backgroundColor: AppColors.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      title: const Text(
+                        'Model in use',
+                        style: TextStyle(color: AppColors.textPrimary),
+                      ),
+                      content: const Text(
+                        'This model is currently loaded. Switch tiers before '
+                        'deleting it.',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogCtx),
+                          child: const Text(
+                            'OK',
+                            style: TextStyle(color: AppColors.primary),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+              } on ModelDeletionFailed catch (e) {
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (!mounted) return;
                 await showDialog<void>(
                   context: context,
                   builder: (dialogCtx) => AlertDialog(
@@ -589,13 +622,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       borderRadius: BorderRadius.circular(16),
                     ),
                     title: const Text(
-                      'Model in use',
+                      'Delete failed',
                       style: TextStyle(color: AppColors.textPrimary),
                     ),
-                    content: const Text(
-                      'This model is currently loaded. Switch tiers before '
-                      'deleting it.',
-                      style: TextStyle(color: AppColors.textSecondary),
+                    content: Text(
+                      'These files could not be removed:\n'
+                      '${e.failures.join('\n')}',
+                      style: const TextStyle(color: AppColors.textSecondary),
                     ),
                     actions: [
                       TextButton(

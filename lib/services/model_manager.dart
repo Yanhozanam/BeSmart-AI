@@ -44,6 +44,29 @@ class ActiveModelDeletionRefused implements Exception {
       'ActiveModelDeletionRefused: $tier is the active model tier';
 }
 
+/// Thrown when a delete could not remove every file it owns.
+///
+/// The delete is attempted marker-first, so a leftover model file is never
+/// trusted: its marker is gone. The failure is still surfaced because the
+/// caller must not report "deleted" for bytes that are still on disk.
+class ModelDeletionFailed implements Exception {
+  ModelDeletionFailed(this.tier, this.failures);
+
+  final ModelTier tier;
+
+  /// One entry per path that could not be removed, with the OS reason.
+  final List<String> failures;
+
+  @override
+  String toString() =>
+      'ModelDeletionFailed: could not remove ${failures.join('; ')}';
+}
+
+/// Removes one path. Injectable so a test can make a specific file fail.
+typedef ModelFileDeleter = Future<void> Function(String path);
+
+Future<void> _deletePathOnDisk(String path) => File(path).delete();
+
 /// Creates the concrete service for a model file. Injectable so tests can
 /// drive success/failure deterministically without touching native loading.
 typedef LLMServiceFactory = LLMService Function(
@@ -146,6 +169,9 @@ class ModelManager {
   final HttpClient Function() _createHttpClient;
   final ModelIntegrityConfig _integrity;
 
+  /// Removes one file. Production deletes from disk; tests inject failures.
+  final ModelFileDeleter _deleteFile;
+
   /// Serializes native loads: only one [_loadModelNow] runs at a time, so two
   /// UI actions cannot initialize two backends against the same context.
   Future<void> _loadQueue = Future<void>.value();
@@ -163,6 +189,7 @@ class ModelManager {
       : _createService = _defaultLLMServiceFactory,
         _createHttpClient = HttpClient.new,
         _integrity = productionModelIntegrity,
+        _deleteFile = _deletePathOnDisk,
         _skipModelVerification = false;
 
   /// Test-only instance whose model services come from [createService].
@@ -173,9 +200,11 @@ class ModelManager {
     bool skipModelVerification = false,
     HttpClient Function()? httpClientFactory,
     ModelIntegrityConfig? integrity,
+    ModelFileDeleter? deleteFile,
   })  : _createService = createService ?? _defaultLLMServiceFactory,
         _createHttpClient = httpClientFactory ?? HttpClient.new,
         _integrity = integrity ?? productionModelIntegrity,
+        _deleteFile = deleteFile ?? _deletePathOnDisk,
         // Compile-time constant in release builds, so this test seam can never
         // be enabled by shipping code: model verification always runs there.
         _skipModelVerification = skipModelVerification && !kReleaseMode;
@@ -828,19 +857,28 @@ class ModelManager {
       throw ActiveModelDeletionRefused(tier);
     }
 
-    try {
-      final modelPath = await ModelConfig.modelPathForTier(tier);
-      final file = File(modelPath);
-      if (await file.exists()) {
-        await file.delete();
+    final modelPath = await ModelConfig.modelPathForTier(tier);
+    // Marker first: if the marker survives a failed delete, a later same-size
+    // file at this path would be trusted without hashing.
+    final List<String> paths = <String>[
+      ModelIntegrity.markerPathFor(modelPath),
+      modelPath,
+      '$modelPath.part',
+    ];
+
+    final List<String> failures = <String>[];
+    for (final String path in paths) {
+      try {
+        if (await File(path).exists()) {
+          await _deleteFile(path);
+        }
+      } catch (e) {
+        failures.add('$path ($e)');
       }
-      final partialPath = modelPath + '.part';
-      final partial = File(partialPath);
-      if (await partial.exists()) {
-        await partial.delete();
-      }
-    } catch (e) {
-      debugPrint('[ModelManager] Error deleting model: $e');
+    }
+
+    if (failures.isNotEmpty) {
+      throw ModelDeletionFailed(tier, failures);
     }
   }
 
