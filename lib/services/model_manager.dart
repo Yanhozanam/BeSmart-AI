@@ -422,10 +422,15 @@ class ModelManager {
 
       final partialPath = modelPath + '.part';
       final partialFile = File(partialPath);
+      final int expectedSize = _integrity.sizeForTier(tier);
       int startByte = 0;
       if (await partialFile.exists()) {
         startByte = await partialFile.length();
-        if (startByte >= _integrity.sizeForTier(tier) - 1024) {
+        if (startByte > expectedSize) {
+          // A prefix longer than the catalog file cannot be a prefix.
+          await partialFile.delete();
+          startByte = 0;
+        } else if (startByte == expectedSize) {
           // The prefix was written by an earlier session, so it is hashed in
           // full before it is allowed to load, exactly like a fresh download.
           await partialFile.rename(modelFile.path);
@@ -437,39 +442,61 @@ class ModelManager {
         }
       }
 
-      final client = _createHttpClient();
-      client.connectionTimeout = const Duration(seconds: 30);
-      final request = await client.getUrl(
-        Uri.parse(ModelConfig.downloadUrlForTier(tier)),
-      );
-      if (startByte > 0) {
-        request.headers.set('Range', 'bytes=$startByte-');
-      }
-      final response = await request.close();
-
-      if (response.statusCode == 200 || response.statusCode == 206) {
-        // Only append to a partial file when the server actually honored the
-        // Range request (206 + Content-Range). A 200 response sends the full
-        // body, so appending would corrupt the file.
-        final isResume = startByte > 0 &&
-            response.statusCode == 206 &&
-            response.headers.value('content-range') != null;
-
-        int effectiveStartByte = 0;
-        if (isResume) {
-          effectiveStartByte = startByte;
-        } else if (startByte > 0 && response.statusCode == 200) {
-          // Server ignored the Range header; restart the download from zero.
+      // A malformed 206, a 206 whose range does not continue the prefix, or a
+      // server that answers with a partial range we cannot use is not a
+      // corruption finding. Throw that response away and ask again without a
+      // Range header, exactly once.
+      bool restartFromZero = false;
+      for (int attempt = 0; attempt < 2; attempt++) {
+        if (restartFromZero) {
           if (await partialFile.exists()) {
             await partialFile.delete();
           }
-          effectiveStartByte = 0;
+          startByte = 0;
+          restartFromZero = false;
+        }
+
+        final client = _createHttpClient();
+        client.connectionTimeout = const Duration(seconds: 30);
+        final request = await client.getUrl(
+          Uri.parse(ModelConfig.downloadUrlForTier(tier)),
+        );
+        if (startByte > 0) {
+          request.headers.set('Range', 'bytes=$startByte-');
+        }
+        final response = await request.close();
+
+        if (response.statusCode != 200 && response.statusCode != 206) {
+          await response.drain<void>().catchError((Object _) {});
+          throw Exception('Server returned status ${response.statusCode}');
+        }
+
+        int effectiveStartByte = 0;
+        if (response.statusCode == 206) {
+          final int? rangeStart =
+              _contentRangeStart(response.headers.value('content-range'));
+          if (rangeStart == null || rangeStart != startByte) {
+            // Appending this body would corrupt the prefix. Discard the
+            // response and retry from zero instead of reporting a checksum
+            // failure for bytes that were never wrong.
+            await response.drain<void>().catchError((Object _) {});
+            restartFromZero = true;
+            continue;
+          }
+          effectiveStartByte = startByte;
+        } else {
+          // A 200 means the server ignored Range and is sending the whole
+          // file. Any prefix on disk is stale; write from byte zero.
+          if (startByte > 0 && await partialFile.exists()) {
+            await partialFile.delete();
+          }
+          startByte = 0;
         }
 
         final headerLength = response.headers.value('content-length');
         final int totalBytes = headerLength != null
             ? effectiveStartByte + int.parse(headerLength)
-            : ModelConfig.expectedSizeBytesForTier(tier);
+            : expectedSize;
         int receivedBytes = effectiveStartByte;
 
         final sink = partialFile.openWrite(
@@ -507,30 +534,34 @@ class ModelManager {
           return;
         }
 
-        if (!_downloadCanceled) {
-          if (receivedBytes >= totalBytes - 1024) {
-            final fileSize = await partialFile.length();
-            debugPrint('[ModelManager] Downloaded file size: $fileSize bytes');
-            debugPrint('[ModelManager] Expected size: ${ModelConfig.expectedSizeBytesForTier(tier)} bytes');
-            if (fileSize < 1000000) {
-              throw Exception('Downloaded file is too small - download may have failed');
-            }
-            await partialFile.rename(modelFile.path);
-            // Every finished download is hashed before it is ever loaded,
-            // whether the bytes came from one request or a resumed transfer.
-            if (!await _verifyDownloaded(tier, modelFile)) {
-              return;
-            }
-            await _loadModel(tier: tier);
-          } else {
-            throw Exception(
-              'Download incomplete: $receivedBytes of $totalBytes bytes',
-            );
-          }
+        final int fileSize = await partialFile.length();
+        // No tolerance: a body one byte short is an incomplete transfer, not a
+        // verified file. Keeping the prefix lets the next attempt resume.
+        if (receivedBytes != totalBytes || fileSize != expectedSize) {
+          throw Exception(
+            'Download incomplete: $receivedBytes of $totalBytes bytes '
+            '(file is $fileSize, expected $expectedSize)',
+          );
         }
-      } else {
-        throw Exception('Server returned status ${response.statusCode}');
+        if (fileSize < 1000000) {
+          throw Exception(
+            'Downloaded file is too small - download may have failed',
+          );
+        }
+
+        await partialFile.rename(modelFile.path);
+        // Every finished download is hashed before it is ever loaded, whether
+        // the bytes came from one request or a resumed transfer.
+        if (!await _verifyDownloaded(tier, modelFile)) {
+          return;
+        }
+        await _loadModel(tier: tier);
+        return;
       }
+
+      throw Exception(
+        'The server did not provide a usable resume or full download',
+      );
     } catch (e) {
       _updateStatus(ModelInfo(
         status: ModelStatus.error,
@@ -541,6 +572,16 @@ class ModelManager {
       ));
       rethrow;
     }
+  }
+
+  /// Start offset of `bytes <start>-<end>/<total>`, or null when absent or
+  /// malformed. Only the start matters: the received length is checked against
+  /// the catalog before anything is renamed.
+  static int? _contentRangeStart(String? value) {
+    if (value == null) return null;
+    final RegExpMatch? match =
+        RegExp(r'^\s*bytes\s+(\d+)-(\d+)/(\d+|\*)\s*$').firstMatch(value);
+    return match == null ? null : int.tryParse(match.group(1)!);
   }
 
   /// Hashes [file] against the catalog digest.
