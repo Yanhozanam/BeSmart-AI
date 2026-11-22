@@ -90,6 +90,13 @@ class ModelService extends ChangeNotifier {
   /// until the download completes.
   void selectTierForDownload(ModelTier tier) {
     _manager.selectTier(tier);
+    if (_manager.isReady) {
+      // The live model keeps answering. Only the next download target changes;
+      // reporting `missing` here would contradict ChatProvider, which still
+      // generates from the old service, and the chat banner.
+      notifyListeners();
+      return;
+    }
     _currentModel = _currentModel.copyWith(
       tier: tier,
       status: ModelStatus.missing,

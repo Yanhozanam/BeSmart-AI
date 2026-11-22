@@ -170,8 +170,12 @@ void main() {
 
     service.selectTierForDownload(ModelTier.standard);
 
-    expect(service.currentTier, ModelTier.standard);
-    expect(service.currentModel.status, svc.ModelStatus.missing);
+    expect(service.currentTier, ModelTier.lite,
+        reason: 'currentTier is the live tier, not the download target');
+    expect(service.currentModel.status, svc.ModelStatus.ready,
+        reason: 'the live model still answers; the app must not claim it is '
+            'missing');
+    expect(manager.pendingDownloadTier, ModelTier.standard);
     // The download target changed, but Lite is still the model that answers.
     expect(manager.activeTier, ModelTier.lite);
     expect(await manager.generateStream('q').toList(), ['lite']);

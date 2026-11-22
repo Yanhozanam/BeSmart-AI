@@ -37,7 +37,8 @@ class _DownloadScreenState extends State<DownloadScreen> {
   void initState() {
     super.initState();
     _subscription = ModelManager().statusStream.listen(_onStatusChange);
-    _currentTier = ModelManager().info.tier;
+    _currentTier =
+        ModelManager().pendingDownloadTier ?? ModelManager().info.tier;
     _total = ModelConfig.expectedSizeBytesForTier(_currentTier);
     _checkAndStart();
   }
@@ -101,12 +102,15 @@ class _DownloadScreenState extends State<DownloadScreen> {
   }
 
   Future<void> _checkAndStart() async {
-    if (ModelManager().isReady) {
+    final ModelManager manager = ModelManager();
+    // A model for another tier may still be live. Only the requested tier
+    // being ready means there is nothing to download.
+    if (manager.isReady && manager.activeTier == _currentTier) {
       _navigateToChat();
       return;
     }
 
-    final info = ModelManager().info;
+    final info = manager.info;
     if (info.status == ModelStatus.unverified) {
       setState(() {
         _hasError = true;

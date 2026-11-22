@@ -243,6 +243,9 @@ class ModelManager {
   bool _downloadCanceled = false;
   bool _verifyCanceled = false;
   ModelTier? _loadedTier;
+
+  /// Tier a later download should install when it is not the live one.
+  ModelTier? _pendingDownloadTier;
   /// True only in tests: skips the startup trust check. Always false in a
   /// release build, where the factory below forces it off.
   final bool _skipModelVerification;
@@ -254,6 +257,10 @@ class ModelManager {
 
   /// The tier whose service is actually loaded, or null when nothing is.
   ModelTier? get activeTier => _loadedTier;
+
+  /// The tier a later download should install when it differs from the live
+  /// one, or null when no download target is pending.
+  ModelTier? get pendingDownloadTier => _pendingDownloadTier;
 
   /// True while at least one generation stream is open. Tier switches are
   /// refused in that window so the model cannot be disposed mid-answer.
@@ -382,7 +389,7 @@ class ModelManager {
   /// Marks [tier] as the model a later download should install. The service
   /// that is currently live, and the tier it serves, are left untouched.
   void selectTier(ModelTier tier) {
-    _info = _info.copyWith(tier: tier);
+    _pendingDownloadTier = tier;
   }
 
   Future<void> downloadModel({
@@ -417,6 +424,7 @@ class ModelManager {
     required ModelTier tier,
   }) async {
     _downloadCanceled = false;
+    _pendingDownloadTier = null;
     _info = _info.copyWith(tier: tier);
     _updateStatus(ModelInfo(
       status: ModelStatus.downloading,
