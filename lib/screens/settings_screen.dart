@@ -596,8 +596,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: TextStyle(color: AppColors.textPrimary),
                       ),
                       content: const Text(
-                        'This model is currently loaded. Switch tiers before '
-                        'deleting it.',
+                        'This model is currently in use. Wait for the current '
+                        'answer to finish, or switch tiers before deleting it.',
                         style: TextStyle(color: AppColors.textSecondary),
                       ),
                       actions: [

@@ -44,6 +44,21 @@ class ActiveModelDeletionRefused implements Exception {
       'ActiveModelDeletionRefused: $tier is the active model tier';
 }
 
+/// Thrown when an operation that would replace or remove the live model is
+/// requested while a generation owns it.
+///
+/// A generation starts as soon as the chat claims its slot, before the first
+/// token; the model must stay live for that whole window.
+class ModelBusyException implements Exception {
+  const ModelBusyException(this.operation);
+
+  final String operation;
+
+  @override
+  String toString() =>
+      'ModelBusyException: $operation refused while a generation is running';
+}
+
 /// Thrown when a delete could not remove every file it owns.
 ///
 /// The delete is attempted marker-first, so a leftover model file is never
@@ -266,9 +281,29 @@ class ModelManager {
   /// refused in that window so the model cannot be disposed mid-answer.
   bool get isGenerating => _activeGenerations > 0;
 
+  /// Claims the generation slot synchronously, before the caller's first
+  /// await. Pair every call with [endGeneration] in a `finally` block so the
+  /// slot is released on success, failure, cancellation and disposal.
+  ///
+  /// This is the signal the chat uses between "the user pressed send" and "the
+  /// backend stream exists"; without it a tier switch can slip into that
+  /// window and dispose the service the answer is about to use.
+  void beginGeneration() {
+    _activeGenerations++;
+  }
+
+  /// Releases a slot claimed by [beginGeneration]. Extra calls are ignored so
+  /// a defensive double-release cannot unlock a live generation.
+  void endGeneration() {
+    if (_activeGenerations > 0) _activeGenerations--;
+  }
+
   String get _partialModelPath => '$_modelDirPath/${ModelConfig.fileNameForTier(_info.tier)}.part';
 
   Future<void> initialize({ModelTier tier = ModelTier.standard}) async {
+    if (isGenerating) {
+      throw const ModelBusyException('A tier switch');
+    }
     final ModelTier? live = _loadedTier;
     final bool liveReady = live != null && _info.isReady;
 
@@ -677,6 +712,11 @@ class ModelManager {
     ModelTier tier = ModelTier.standard,
     void Function(int bytesHashed, int totalBytes)? onProgress,
   }) async {
+    if (isGenerating) {
+      // Hashing the file the live model is reading would compete with the
+      // answer for the same bytes. Refuse without changing the status.
+      return false;
+    }
     _verifyCanceled = false;
     _info = _info.copyWith(tier: tier);
     final modelPath = await ModelConfig.modelPathForTier(tier);
@@ -930,6 +970,10 @@ class ModelManager {
   }
 
   Future<bool> reloadModel({ModelTier tier = ModelTier.standard}) async {
+    if (isGenerating) {
+      // A reload disposes and rebuilds the service that is answering.
+      return false;
+    }
     // The previous service stays live until _loadModel swaps in the new one.
     if (await _modelAvailable(tier)) {
       try {
@@ -962,6 +1006,9 @@ class ModelManager {
   }
 
   Future<void> deleteModel(ModelTier tier) async {
+    if (isGenerating) {
+      throw const ModelBusyException('A model delete');
+    }
     // The live service must never be disposed while it can still answer.
     // Deleting its file would also leave the backend pointing at a missing
     // model, so refuse before touching the service or the filesystem.

@@ -75,45 +75,54 @@ class ChatProvider extends ChangeNotifier {
     _messages.add(userMsg);
     notifyListeners();
 
+    // The slot is claimed synchronously. From here until the finally below,
+    // the manager must refuse any operation that would replace or remove the
+    // live model, including the window before the stream is subscribed.
+    _modelManager.beginGeneration();
     try {
-      await _storage.addMessage(userMsg);
-    } catch (e) {
-      if (_generationId == generationId) {
-        _state = ChatState.idle;
-        notifyListeners();
-      }
-      rethrow;
-    }
-
-    // A cancel (or a newer generation) may have superseded this one while the
-    // write was in flight; it must never touch the newer generation's state.
-    if (_generationId != generationId) return;
-
-    try {
-      final identityKey = IdentityInterceptor().intercept(input);
-      if (identityKey != null) {
-        final responseText = _resolveResponse(identityKey);
-        _state = ChatState.idle;
-        notifyListeners();
-        await _addResponse(responseText);
-        return;
+      try {
+        await _storage.addMessage(userMsg);
+      } catch (e) {
+        if (_generationId == generationId) {
+          _state = ChatState.idle;
+          notifyListeners();
+        }
+        rethrow;
       }
 
-      if (!_modelManager.isReady) {
-        _state = ChatState.idle;
-        notifyListeners();
-        await _addResponse(_notReadyMessage());
-        return;
-      }
-
-      // The user turn is already the last entry in `_messages`; it must be
-      // written by _buildPrompt once, not also replayed as history.
-      final prompt = _buildPrompt(input, _messages.sublist(0, _messages.length - 1));
-
-      await _streamResponse(prompt, generationId: generationId);
-    } catch (e) {
+      // A cancel (or a newer generation) may have superseded this one while the
+      // write was in flight; it must never touch the newer generation's state.
       if (_generationId != generationId) return;
-      await _handleGenerationError(e, generationId: generationId);
+
+      try {
+        final identityKey = IdentityInterceptor().intercept(input);
+        if (identityKey != null) {
+          final responseText = _resolveResponse(identityKey);
+          _state = ChatState.idle;
+          notifyListeners();
+          await _addResponse(responseText);
+          return;
+        }
+
+        if (!_modelManager.isReady) {
+          _state = ChatState.idle;
+          notifyListeners();
+          await _addResponse(_notReadyMessage());
+          return;
+        }
+
+        // The user turn is already the last entry in `_messages`; it must be
+        // written by _buildPrompt once, not also replayed as history.
+        final prompt =
+            _buildPrompt(input, _messages.sublist(0, _messages.length - 1));
+
+        await _streamResponse(prompt, generationId: generationId);
+      } catch (e) {
+        if (_generationId != generationId) return;
+        await _handleGenerationError(e, generationId: generationId);
+      }
+    } finally {
+      _modelManager.endGeneration();
     }
   }
 
@@ -284,23 +293,28 @@ class ChatProvider extends ChangeNotifier {
     final generationId = _generationId;
     notifyListeners();
 
+    _modelManager.beginGeneration();
     try {
-      if (!_modelManager.isReady) {
-        _state = ChatState.idle;
-        notifyListeners();
-        await _addResponse(_notReadyMessage());
-        return;
-      }
+      try {
+        if (!_modelManager.isReady) {
+          _state = ChatState.idle;
+          notifyListeners();
+          await _addResponse(_notReadyMessage());
+          return;
+        }
 
-      // The edited turn is the last entry in `_messages`; exclude it from the
-      // history so it is not written twice.
-      final prompt = _buildPrompt(
-        newContent.trim(),
-        _messages.sublist(0, _messages.length - 1),
-      );
-      await _streamResponse(prompt);
-    } catch (e) {
-      await _handleGenerationError(e, generationId: generationId);
+        // The edited turn is the last entry in `_messages`; exclude it from the
+        // history so it is not written twice.
+        final prompt = _buildPrompt(
+          newContent.trim(),
+          _messages.sublist(0, _messages.length - 1),
+        );
+        await _streamResponse(prompt);
+      } catch (e) {
+        await _handleGenerationError(e, generationId: generationId);
+      }
+    } finally {
+      _modelManager.endGeneration();
     }
   }
 
@@ -346,24 +360,29 @@ class ChatProvider extends ChangeNotifier {
     final generationId = _generationId;
     notifyListeners();
 
+    _modelManager.beginGeneration();
     try {
-      if (!_modelManager.isReady) {
-        _state = ChatState.idle;
-        notifyListeners();
-        await _addResponse(_notReadyMessage());
-        return;
+      try {
+        if (!_modelManager.isReady) {
+          _state = ChatState.idle;
+          notifyListeners();
+          await _addResponse(_notReadyMessage());
+          return;
+        }
+
+        // Everything after the last user turn was removed above, and the turn
+        // itself is passed explicitly; history stops before it.
+        final prompt = _buildPrompt(
+          userMessage.content,
+          _messages.sublist(0, lastUserIndex),
+        );
+
+        await _streamResponse(prompt);
+      } catch (e) {
+        await _handleGenerationError(e, generationId: generationId);
       }
-
-      // Everything after the last user turn was removed above, and the turn
-      // itself is passed explicitly; history stops before it.
-      final prompt = _buildPrompt(
-        userMessage.content,
-        _messages.sublist(0, lastUserIndex),
-      );
-
-      await _streamResponse(prompt);
-    } catch (e) {
-      await _handleGenerationError(e, generationId: generationId);
+    } finally {
+      _modelManager.endGeneration();
     }
   }
 

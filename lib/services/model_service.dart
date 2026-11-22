@@ -133,6 +133,10 @@ class ModelService extends ChangeNotifier {
       await _manager.deleteModel(_currentModel.tier);
     } on ActiveModelDeletionRefused {
       return false;
+    } on ModelBusyException {
+      // A generation owns the live model; deleting now would pull the file out
+      // from under an answer that is still streaming.
+      return false;
     }
     _currentModel = _currentModel.copyWith(status: ModelStatus.missing);
     notifyListeners();
