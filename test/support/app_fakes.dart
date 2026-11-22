@@ -279,6 +279,10 @@ class GatedLLMService implements LLMService {
   final Object? initializeError;
   final Completer<void> gate = Completer<void>();
 
+  /// Completes as soon as [initialize] is entered. A test can wait on this
+  /// instead of guessing how many event-loop turns a real file check needs.
+  final Completer<void> initializeStarted = Completer<void>();
+
   bool disposed = false;
   int initializeCalls = 0;
   int streamCalls = 0;
@@ -289,6 +293,7 @@ class GatedLLMService implements LLMService {
   @override
   Future<void> initialize() async {
     initializeCalls++;
+    if (!initializeStarted.isCompleted) initializeStarted.complete();
     probe.enter();
     try {
       await gate.future;

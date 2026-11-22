@@ -10,6 +10,19 @@ import 'package:be_smart_ai/services/model_service.dart' as svc;
 
 import 'support/app_fakes.dart';
 
+/// Same as [FakePathProvider] but answers after a real delay, which is what a
+/// slow disk or a busy CI machine looks like to the manager. A fixed count of
+/// zero-duration pumps cannot outlast it; an explicit signal can.
+class _SlowPathProvider extends FakePathProvider {
+  _SlowPathProvider(String dir) : super(dir);
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async {
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    return dir;
+  }
+}
+
 void main() {
   late Directory tempDir;
   late File liteFile;
@@ -57,6 +70,9 @@ void main() {
 
   test('the old tier file survives while the switch is still running',
       () async {
+    // A real disk can take longer than any fixed number of event-loop turns.
+    // This provider models that so the wait below cannot pass by luck.
+    PathProviderPlatform.instance = _SlowPathProvider(tempDir.path);
     final standard = GatedLLMService(
       tier: ModelTier.standard,
       probe: ConcurrencyProbe(),
@@ -73,7 +89,7 @@ void main() {
     expect(service.currentTier, ModelTier.lite);
 
     final upgrading = service.upgradeTier(ModelTier.standard);
-    await pumpAsync();
+    await standard.initializeStarted.future;
     expect(standard.initializeCalls, 1,
         reason: 'the new tier initialization is in progress');
 
