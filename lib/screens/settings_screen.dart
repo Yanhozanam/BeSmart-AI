@@ -569,7 +569,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Delete Model', style: TextStyle(color: AppColors.textPrimary)),
         content: Text(
-          'Remove downloaded $tierName model? App will use mock responses until redownloaded.',
+          'Remove the downloaded $tierName model? You will need to download '
+          'it again before chatting.',
           style: const TextStyle(color: AppColors.textSecondary),
         ),
         actions: [

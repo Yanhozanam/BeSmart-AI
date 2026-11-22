@@ -285,13 +285,6 @@ class _DownloadScreenState extends State<DownloadScreen> {
     );
   }
 
-  void _skipToChat() {
-    if (!mounted) return;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const ChatScreen()),
-    );
-  }
-
   String _formatSpeed(int bytesPerSec) {
     if (bytesPerSec >= 1048576) {
       return '${(bytesPerSec / 1048576).toStringAsFixed(1)} MB/s';
@@ -561,9 +554,51 @@ class _DownloadScreenState extends State<DownloadScreen> {
             ),
           ),
         const SizedBox(height: 24),
-        if (_isLoadError) ...[
+        DownloadErrorActions(
+          isLoadError: _isLoadError,
+          isDownloading: _isDownloading,
+          isVerifying: _isVerifying,
+          isTrustError: _isTrustError,
+          canVerify: _canVerify,
+          onRetry: _onRetry,
+          onVerify: _onVerify,
+        ),
+      ],
+    );
+  }
+}
+
+/// The actions offered after a download or load failure.
+///
+/// Extracted so the load-error branch (the one that used to offer a mock
+/// fallback) can be rendered directly in a widget test.
+class DownloadErrorActions extends StatelessWidget {
+  const DownloadErrorActions({
+    super.key,
+    required this.isLoadError,
+    required this.isDownloading,
+    required this.isVerifying,
+    required this.isTrustError,
+    required this.canVerify,
+    required this.onRetry,
+    required this.onVerify,
+  });
+
+  final bool isLoadError;
+  final bool isDownloading;
+  final bool isVerifying;
+  final bool isTrustError;
+  final bool canVerify;
+  final VoidCallback onRetry;
+  final VoidCallback onVerify;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoadError) {
+      return Column(
+        children: [
           FilledButton.icon(
-            onPressed: _isDownloading ? null : _onRetry,
+            onPressed: isDownloading ? null : onRetry,
             icon: const Icon(Icons.refresh_rounded),
             label: const Text('Retry'),
             style: FilledButton.styleFrom(
@@ -572,49 +607,37 @@ class _DownloadScreenState extends State<DownloadScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
             ),
           ),
-          const SizedBox(height: 12),
+        ],
+      );
+    }
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 12,
+      runSpacing: 12,
+      children: [
+        FilledButton.icon(
+          onPressed: isDownloading || isVerifying ? null : onRetry,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('Retry'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.background,
+            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+          ),
+        ),
+        // Only an unverified state with an exact-size file can be
+        // checked in place; everything else still needs a download.
+        if (isTrustError && canVerify)
           OutlinedButton.icon(
-            onPressed: _isDownloading ? null : _skipToChat,
-            icon: const Icon(Icons.chat_rounded),
-            label: const Text('Continue with Mock AI'),
+            onPressed: isDownloading || isVerifying ? null : onVerify,
+            icon: const Icon(Icons.fact_check_rounded),
+            label: const Text('Verify existing file'),
             style: OutlinedButton.styleFrom(
               side: const BorderSide(color: AppColors.divider),
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-              foregroundColor: AppColors.textSecondary,
+              foregroundColor: AppColors.primary,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             ),
-          ),
-        ] else
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              FilledButton.icon(
-                onPressed: _isDownloading || _isVerifying ? null : _onRetry,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Retry'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.background,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-                ),
-              ),
-              // Only an unverified state with an exact-size file can be
-              // checked in place; everything else still needs a download.
-              if (_isTrustError && _canVerify)
-                OutlinedButton.icon(
-                  onPressed: _isDownloading || _isVerifying ? null : _onVerify,
-                  icon: const Icon(Icons.fact_check_rounded),
-                  label: const Text('Verify existing file'),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppColors.divider),
-                    foregroundColor: AppColors.primary,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                  ),
-                ),
-            ],
           ),
       ],
     );
