@@ -79,7 +79,35 @@ void main() {
 
     expect(chat.messages.last.content, 'lite answer');
     expect(chat.isGenerating, isFalse);
+    expect(manager.isGenerating, isFalse,
+        reason: 'the finally must release the slot when the send exits');
     expect(manager.activeTier, ModelTier.lite);
+  });
+
+  test('the generation slot is released when the send fails', () async {
+    final manager = ModelManager.forTesting(
+      skipModelVerification: true,
+      createService: (_, __, ModelTier tier) =>
+          RecordingLLMService(tokens: <String>[tier.name]),
+    );
+    await manager.loadModelForTesting(tier: ModelTier.lite);
+    await pumpAsync();
+
+    final storage = FakeStorageService();
+    final gate = Completer<void>();
+    storage.userWriteGate = gate;
+    final chat = ChatProvider(storage: storage, modelManager: manager);
+    addTearDown(chat.dispose);
+
+    final sending = chat.sendMessage('hello');
+    expect(manager.isGenerating, isTrue);
+
+    gate.completeError(StateError('disk full'));
+    await expectLater(sending, throwsA(isA<StateError>()));
+
+    expect(manager.isGenerating, isFalse,
+        reason: 'a failed send must not leave the model locked forever');
+    expect(chat.isGenerating, isFalse);
   });
 
   test('delete, reload and verify refuse while a generation is busy', () async {
