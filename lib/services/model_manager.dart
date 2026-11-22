@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import '../config/model_config.dart';
+import '../utils/debug_logger.dart';
 import 'device_info.dart';
 import 'llm_service.dart';
 import 'model_integrity.dart';
@@ -322,14 +323,14 @@ class ModelManager {
 
     final String requestedPath =
         '$_modelDirPath/${ModelConfig.fileNameForTier(tier)}';
-    debugPrint('[ModelManager] Model path: $requestedPath');
+    logDebug('[ModelManager] Model path: $requestedPath');
     final modelFile = File(requestedPath);
-    debugPrint('[ModelManager] File exists: ${await modelFile.exists()}');
+    logDebug('[ModelManager] File exists: ${await modelFile.exists()}');
     if (await modelFile.exists()) {
-      debugPrint('[ModelManager] File size: ${await modelFile.length()} bytes');
-      debugPrint('[ModelManager] Expected size: ${ModelConfig.expectedSizeBytesForTier(tier)} bytes');
+      logDebug('[ModelManager] File size: ${await modelFile.length()} bytes');
+      logDebug('[ModelManager] Expected size: ${ModelConfig.expectedSizeBytesForTier(tier)} bytes');
     } else {
-      debugPrint('[ModelManager] Model file not found at $requestedPath');
+      logDebug('[ModelManager] Model file not found at $requestedPath');
     }
 
     if (await _modelAvailable(tier)) {
@@ -337,7 +338,7 @@ class ModelManager {
         await _loadModel(tier: tier);
         _loadedTier = tier;
       } catch (e) {
-        debugPrint('[ModelManager] Model load failed during init: $e');
+        logDebug('[ModelManager] Model load failed during init: $e');
       }
     } else if (live != null) {
       // The requested tier is not installed. Reloading the tier that is
@@ -357,7 +358,7 @@ class ModelManager {
         await _loadModel(tier: ModelTier.lite);
         _loadedTier = ModelTier.lite;
       } catch (e) {
-        debugPrint('[ModelManager] Lite model load failed during init: $e');
+        logDebug('[ModelManager] Lite model load failed during init: $e');
       }
     } else {
       // A file that is installed but fails the trust check is not "missing".
@@ -865,18 +866,18 @@ class ModelManager {
 
   Future<void> _logDeviceInfo() async {
     final deviceInfo = await DeviceInfo.detect();
-    debugPrint('[ModelManager] Device RAM: ${deviceInfo.ramMB}MB, '
+    logDebug('[ModelManager] Device RAM: ${deviceInfo.ramMB}MB, '
         'Free storage: ${deviceInfo.freeStorageMB}MB');
   }
 
   Future<void> _loadModelNow({ModelTier tier = ModelTier.standard, int? contextSize}) async {
     try {
       final modelPath = await ModelConfig.modelPathForTier(tier);
-      debugPrint('[ModelManager] Attempting to load model from: $modelPath');
+      logDebug('[ModelManager] Attempting to load model from: $modelPath');
       final file = File(modelPath);
-      debugPrint('[ModelManager] File exists: ${await file.exists()}');
+      logDebug('[ModelManager] File exists: ${await file.exists()}');
       if (await file.exists()) {
-        debugPrint('[ModelManager] File size: ${await file.length()} bytes');
+        logDebug('[ModelManager] File size: ${await file.length()} bytes');
       }
 
       // Diagnostic only. Spawning `df` must never delay a model load, so this
@@ -896,7 +897,7 @@ class ModelManager {
       _loadedTier = tier;
       previous.dispose();
 
-      debugPrint('[ModelManager] Model loaded successfully');
+      logDebug('[ModelManager] Model loaded successfully');
       _updateStatus(ModelInfo(
         status: ModelStatus.ready,
         displayName: ModelConfig.modelNameForTier(tier),
@@ -912,7 +913,7 @@ class ModelManager {
       }
 
       if (contextSize == null && ModelConfig.contextSizeForTier(tier) > 512) {
-        debugPrint('[ModelManager] Failed with contextSize=${ModelConfig.contextSizeForTier(tier)}, retrying with 512...');
+        logDebug('[ModelManager] Failed with contextSize=${ModelConfig.contextSizeForTier(tier)}, retrying with 512...');
         try {
           await _loadModelNow(tier: tier, contextSize: 512);
           return;
@@ -920,8 +921,8 @@ class ModelManager {
         }
       }
 
-      debugPrint('[ModelManager] Failed to load model: $e');
-      debugPrint('[ModelManager] Stack trace: ${StackTrace.current}');
+      logDebug('[ModelManager] Failed to load model: $e');
+      logDebug('[ModelManager] Stack trace: ${StackTrace.current}');
       final activeTier = _loadedTier;
       if (activeTier != null) {
         // Keep the working model as the active one and surface the failure
@@ -979,7 +980,7 @@ class ModelManager {
       try {
         await _loadModel(tier: tier);
       } catch (e) {
-        debugPrint('[ModelManager] Model reload failed: $e');
+        logDebug('[ModelManager] Model reload failed: $e');
       }
     } else if (_loadedTier == null) {
       final reason = await _untrustedReason(tier) ??
@@ -1055,7 +1056,7 @@ class ModelManager {
         }
       }
     } catch (e) {
-      debugPrint('[ModelManager] Cleanup error: $e');
+      logDebug('[ModelManager] Cleanup error: $e');
     }
   }
 

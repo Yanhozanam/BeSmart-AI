@@ -149,7 +149,7 @@ class ChatProvider extends ChangeNotifier {
       try {
         await _storage.deleteMessage(message.id);
       } catch (e) {
-        debugPrint('[ChatProvider] Failed to drop superseded write: $e');
+        logDebug('[ChatProvider] Failed to drop superseded write: $e');
       }
     }
   }
@@ -185,7 +185,7 @@ class ChatProvider extends ChangeNotifier {
 
     final prompt = buffer.toString();
     if (_promptLogCount < _maxPromptLogs) {
-      debugPrint('[ChatProvider] Raw prompt #${_promptLogCount + 1}: $prompt');
+      logDebug('[ChatProvider] Raw prompt #${_promptLogCount + 1}: $prompt');
       _logger.logPrompt(prompt);
       _promptLogCount++;
     }
@@ -389,7 +389,7 @@ class ChatProvider extends ChangeNotifier {
   /// Sends feedback (thumbs up/down) for a message
   void sendFeedback(int messageIndex, {required bool isPositive}) {
     // In a real app, this would send to analytics/backend
-    debugPrint('[ChatProvider] Feedback for message $messageIndex: ${isPositive ? 'positive' : 'negative'}');
+    logDebug('[ChatProvider] Feedback for message $messageIndex: ${isPositive ? 'positive' : 'negative'}');
     // Could persist feedback locally or send to analytics
   }
 
@@ -497,7 +497,7 @@ class ChatProvider extends ChangeNotifier {
     } catch (e) {
       // Cancellation must still complete. The failure is reported rather than
       // lost; the in-memory message already holds the partial text.
-      debugPrint('[ChatProvider] Failed to persist cancelled response: $e');
+      logDebug('[ChatProvider] Failed to persist cancelled response: $e');
     }
     if (identical(_activeCompleter, completer)) {
       _activeCompleter = null;
@@ -571,12 +571,12 @@ class ChatProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    debugPrint('[ChatProvider] Generation error: $e');
+    logDebug('[ChatProvider] Generation error: $e');
     _state = ChatState.idle;
     try {
       await _finalizeStreamingMessage(persist: true, stopped: true);
     } catch (finalizeError) {
-      debugPrint(
+      logDebug(
           '[ChatProvider] Failed to persist partial response: $finalizeError');
     }
     notifyListeners();

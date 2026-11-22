@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import '../utils/debug_logger.dart';
 
 class DeviceInfo {
   final int ramMB;
@@ -30,7 +30,7 @@ class DeviceInfo {
         if (match != null) return int.parse(match.group(1)!) ~/ 1024;
       }
     } catch (e) {
-      debugPrint('[DeviceInfo] RAM detection failed: $e');
+      logDebug('[DeviceInfo] RAM detection failed: $e');
     }
     return 4096;
   }
@@ -41,7 +41,7 @@ class DeviceInfo {
       final bytes = await freeBytesAt(dir.path);
       if (bytes != null) return bytes ~/ (1024 * 1024);
     } catch (e) {
-      debugPrint('[DeviceInfo] Storage detection failed: $e');
+      logDebug('[DeviceInfo] Storage detection failed: $e');
     }
     return 2048;
   }
@@ -61,7 +61,7 @@ class DeviceInfo {
       final kB = int.tryParse(parts[3]);
       return kB == null ? null : kB * 1024;
     } catch (e) {
-      debugPrint('[DeviceInfo] Storage detection failed: $e');
+      logDebug('[DeviceInfo] Storage detection failed: $e');
       return null;
     }
   }

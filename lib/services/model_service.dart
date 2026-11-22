@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../config/model_config.dart';
+import '../utils/debug_logger.dart';
 import 'model_manager.dart';
 
 // The app has one model-state type. The manager owns it; re-exporting it here
@@ -80,7 +81,7 @@ class ModelService extends ChangeNotifier {
     } catch (e) {
       // The new model is live; failing to reclaim the old file must not turn a
       // successful upgrade into an error at the caller.
-      debugPrint('[ModelService] Could not delete $previousTier model: $e');
+      logDebug('[ModelService] Could not delete $previousTier model: $e');
     }
     return outcome;
   }

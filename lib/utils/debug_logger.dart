@@ -3,6 +3,25 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart';
 
+/// Test seam: when non-null, overrides [kDebugMode] for [logDebug].
+///
+/// Production never sets this. A widget/unit test can turn diagnostics off to
+/// prove that release builds stay silent, then turn them on to prove the call
+/// sites still work.
+@visibleForTesting
+bool? debugLoggingEnabledOverride;
+
+/// The one place that prints diagnostic text.
+///
+/// A no-op in release builds. Every diagnostic that can contain user text, a
+/// prompt, a reply or a filesystem path goes through here instead of
+/// [debugPrint], so a release build never writes those to logcat or the
+/// console. Debug builds keep the existing output.
+void logDebug(String message) {
+  if (!(debugLoggingEnabledOverride ?? kDebugMode)) return;
+  debugPrint(message);
+}
+
 class DebugLogger {
   static final DebugLogger _instance = DebugLogger._internal();
   factory DebugLogger() => _instance;
@@ -27,14 +46,14 @@ class DebugLogger {
         }
       }
     } catch (e) {
-      debugPrint('[DebugLogger] Init failed: $e');
+      logDebug('[DebugLogger] Init failed: $e');
     }
   }
 
   void log(String tag, String message) {
     if (kReleaseMode) return;
     final entry = '[${DateTime.now().toIso8601String()}] $tag: $message';
-    debugPrint(entry);
+    logDebug(entry);
     _entries.add(entry);
     if (_entries.length > _maxEntries) {
       _entries.removeAt(0);
@@ -64,7 +83,7 @@ class DebugLogger {
       final file = File(_logPath!);
       file.writeAsStringSync(_entries.join('\n'));
     } catch (e) {
-      debugPrint('[DebugLogger] Write failed: $e');
+      logDebug('[DebugLogger] Write failed: $e');
     }
   }
 

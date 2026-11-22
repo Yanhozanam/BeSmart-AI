@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import '../utils/debug_logger.dart';
 
 class CacheManager {
   static final CacheManager _instance = CacheManager._internal();
@@ -56,7 +56,7 @@ class CacheManager {
         }
       }
     } catch (e) {
-      debugPrint('[CacheManager] Error cleaning temp dir: $e');
+      logDebug('[CacheManager] Error cleaning temp dir: $e');
     }
   }
 }

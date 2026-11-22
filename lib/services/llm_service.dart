@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:llamafu/llamafu.dart';
 import 'package:path_provider/path_provider.dart';
 import '../config/model_config.dart';
+import '../utils/debug_logger.dart';
 import 'device_info.dart';
 
 abstract class LLMService {
@@ -77,42 +78,42 @@ class RealLLMService implements LLMService {
 
   Future<void> _tryLoad(String path) async {
     final file = File(path);
-    debugPrint('[RealLLMService] Loading model from: $path');
+    logDebug('[RealLLMService] Loading model from: $path');
     final exists = await file.exists();
-    debugPrint('[RealLLMService] File exists: $exists');
+    logDebug('[RealLLMService] File exists: $exists');
     if (exists) {
       final size = await file.length();
-      debugPrint('[RealLLMService] File size: $size bytes');
+      logDebug('[RealLLMService] File size: $size bytes');
       if (size < 1000000) {
-        debugPrint('[RealLLMService] WARNING: File is suspiciously small ($size bytes)');
+        logDebug('[RealLLMService] WARNING: File is suspiciously small ($size bytes)');
       }
     } else {
-      debugPrint('[RealLLMService] ERROR: Model file does not exist at path');
+      logDebug('[RealLLMService] ERROR: Model file does not exist at path');
     }
 
     try {
-      debugPrint('[RealLLMService] Path length: ${path.length}');
-      debugPrint('[RealLLMService] Path has null byte: ${path.contains('\0')}');
-      debugPrint('[RealLLMService] Path has "..": ${path.contains('..')}');
-      debugPrint('[RealLLMService] Path starts with /etc/: ${path.startsWith('/etc/')}');
-      debugPrint('[RealLLMService] Path starts with /usr/: ${path.startsWith('/usr/')}');
-      debugPrint('[RealLLMService] Path starts with /system/: ${path.startsWith('/system/')}');
-      debugPrint('[RealLLMService] Path contains /proc/: ${path.contains('/proc/')}');
-      debugPrint('[RealLLMService] Path contains /dev/: ${path.contains('/dev/')}');
-      debugPrint('[RealLLMService] Path > 4096: ${path.length > 4096}');
+      logDebug('[RealLLMService] Path length: ${path.length}');
+      logDebug('[RealLLMService] Path has null byte: ${path.contains('\0')}');
+      logDebug('[RealLLMService] Path has "..": ${path.contains('..')}');
+      logDebug('[RealLLMService] Path starts with /etc/: ${path.startsWith('/etc/')}');
+      logDebug('[RealLLMService] Path starts with /usr/: ${path.startsWith('/usr/')}');
+      logDebug('[RealLLMService] Path starts with /system/: ${path.startsWith('/system/')}');
+      logDebug('[RealLLMService] Path contains /proc/: ${path.contains('/proc/')}');
+      logDebug('[RealLLMService] Path contains /dev/: ${path.contains('/dev/')}');
+      logDebug('[RealLLMService] Path > 4096: ${path.length > 4096}');
 
       await _loadFrom(path);
     } catch (e) {
-      debugPrint('[RealLLMService] Error loading from original path: $e');
-      debugPrint('[RealLLMService] Error type: ${e.runtimeType}');
+      logDebug('[RealLLMService] Error loading from original path: $e');
+      logDebug('[RealLLMService] Error type: ${e.runtimeType}');
 
-      debugPrint('[RealLLMService] Trying fallback path in temp directory...');
+      logDebug('[RealLLMService] Trying fallback path in temp directory...');
       try {
         await _tryLoadFromFallback(file);
-        debugPrint('[RealLLMService] Model loaded successfully from fallback path');
+        logDebug('[RealLLMService] Model loaded successfully from fallback path');
         return;
       } catch (fallbackError) {
-        debugPrint('[RealLLMService] Fallback also failed: $fallbackError');
+        logDebug('[RealLLMService] Fallback also failed: $fallbackError');
         throw Exception(
           'Model load failed: $e (fallback error: $fallbackError)',
         );
@@ -157,7 +158,7 @@ class RealLLMService implements LLMService {
     await fallbackFile.parent.create(recursive: true);
     try {
       await originalFile.copy(fallbackPath);
-      debugPrint('[RealLLMService] Copied model to fallback path: $fallbackPath');
+      logDebug('[RealLLMService] Copied model to fallback path: $fallbackPath');
       await _loadFrom(fallbackPath);
     } finally {
       // The backend keeps its own handle to the file. Removing the copy after
@@ -168,7 +169,7 @@ class RealLLMService implements LLMService {
           await fallbackFile.delete();
         }
       } catch (e) {
-        debugPrint('[RealLLMService] Could not delete fallback copy: $e');
+        logDebug('[RealLLMService] Could not delete fallback copy: $e');
       }
     }
   }
