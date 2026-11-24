@@ -69,13 +69,25 @@ class TokenSwatchSheet extends StatelessWidget {
               style: AppTokens.title.copyWith(color: tokens.text),
             ),
             const SizedBox(height: AppTokens.spacing8),
-            _TypeRow(label: 'caption 12 / 400', style: AppTokens.caption),
-            _TypeRow(label: 'bodySmall 13 / 400', style: AppTokens.bodySmall),
-            _TypeRow(label: 'body 15 / 400', style: AppTokens.body),
-            _TypeRow(label: 'bodyLarge 16 / 500', style: AppTokens.bodyLarge),
-            _TypeRow(label: 'title 20 / 600', style: AppTokens.title),
-            _TypeRow(label: 'headline 26 / 600', style: AppTokens.headline),
-            _TypeRow(
+            const _TypeRow(
+              label: 'caption 12 / 400',
+              style: AppTokens.caption,
+            ),
+            const _TypeRow(
+              label: 'bodySmall 13 / 400',
+              style: AppTokens.bodySmall,
+            ),
+            const _TypeRow(label: 'body 15 / 400', style: AppTokens.body),
+            const _TypeRow(
+              label: 'bodyLarge 16 / 500',
+              style: AppTokens.bodyLarge,
+            ),
+            const _TypeRow(label: 'title 20 / 600', style: AppTokens.title),
+            const _TypeRow(
+              label: 'headline 26 / 600',
+              style: AppTokens.headline,
+            ),
+            const _TypeRow(
               label: 'messageText 15 / 400 · 1.5',
               style: AppTokens.messageText,
             ),
