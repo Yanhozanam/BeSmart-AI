@@ -84,7 +84,7 @@ void main() {
     expect(manager.activeTier, ModelTier.lite);
   });
 
-  test('the generation slot is released when the send fails', () async {
+  test('the generation slot is released after a failed user write', () async {
     final manager = ModelManager.forTesting(
       skipModelVerification: true,
       createService: (_, __, ModelTier tier) =>
@@ -103,10 +103,13 @@ void main() {
     expect(manager.isGenerating, isTrue);
 
     gate.completeError(StateError('disk full'));
-    await expectLater(sending, throwsA(isA<StateError>()));
+    // Storage failure no longer aborts the turn: the answer still arrives.
+    await sending;
 
+    expect(chat.messages.first.saveFailed, isTrue);
+    expect(chat.messages.last.content, 'lite');
     expect(manager.isGenerating, isFalse,
-        reason: 'a failed send must not leave the model locked forever');
+        reason: 'the finally must release the slot when the send exits');
     expect(chat.isGenerating, isFalse);
   });
 

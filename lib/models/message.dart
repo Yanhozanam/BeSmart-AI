@@ -11,6 +11,11 @@ class Message extends HiveObject {
   /// on screen is not a finished answer. Appended as field 5 for old records.
   final bool wasStopped;
 
+  /// True when this message could not be written to storage. In-memory only:
+  /// it is deliberately absent from [toJson] and the Hive adapter so old
+  /// records keep their field ids and a reloaded message starts unflagging.
+  final bool saveFailed;
+
   Message({
     required this.id,
     required this.content,
@@ -18,6 +23,7 @@ class Message extends HiveObject {
     required this.timestamp,
     this.isStreaming = false,
     this.wasStopped = false,
+    this.saveFailed = false,
   });
 
   Message copyWith({
@@ -27,6 +33,7 @@ class Message extends HiveObject {
     DateTime? timestamp,
     bool? isStreaming,
     bool? wasStopped,
+    bool? saveFailed,
   }) {
     return Message(
       id: id ?? this.id,
@@ -35,6 +42,7 @@ class Message extends HiveObject {
       timestamp: timestamp ?? this.timestamp,
       isStreaming: isStreaming ?? this.isStreaming,
       wasStopped: wasStopped ?? this.wasStopped,
+      saveFailed: saveFailed ?? this.saveFailed,
     );
   }
 

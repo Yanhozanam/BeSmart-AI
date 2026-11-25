@@ -117,7 +117,7 @@ void main() {
       expect(persistedAssistant.single.isStreaming, isFalse);
     });
 
-    test('a failed finalized write is surfaced and leaves the chat idle',
+    test('a failed finalized write keeps the reply flagged and adds no error',
         () async {
       final storage = FakeStorageService();
       storage.failNextFinalWrite = StateError('disk full');
@@ -134,14 +134,19 @@ void main() {
       expect(provider.isGenerating, isFalse);
 
       final assistant = provider.messages.where((m) => !m.isUser).toList();
-      // The generated answer is kept, finalized, and followed by the
-      // user-visible error response.
-      expect(assistant.first.content, 'Partial answer');
-      expect(assistant.first.isStreaming, isFalse);
-      expect(assistant.last.content, contains('something went wrong'));
+      // The generated answer is kept and finalized, but flagged for retry. A
+      // storage failure never fabricates an error reply in the transcript.
+      expect(assistant, hasLength(1));
+      expect(assistant.single.content, 'Partial answer');
+      expect(assistant.single.isStreaming, isFalse);
+      expect(assistant.single.saveFailed, isTrue);
+      expect(
+        provider.messages.any((m) => m.content.contains('something went wrong')),
+        isFalse,
+      );
 
-      // The error response itself is persisted; the failure did not vanish.
-      expect(storage.persisted.last.content, contains('something went wrong'));
+      // Nothing reached storage, so a reload cannot show a half state.
+      expect(storage.persisted.any((m) => !m.isUser), isFalse);
     });
   });
 

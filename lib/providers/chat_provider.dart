@@ -83,11 +83,10 @@ class ChatProvider extends ChangeNotifier {
       try {
         await _storage.addMessage(userMsg);
       } catch (e) {
-        if (_generationId == generationId) {
-          _state = ChatState.idle;
-          notifyListeners();
-        }
-        rethrow;
+        // Keep the turn in memory and let the answer continue. The message is
+        // flagged so the UI can offer Retry; storage failure never escapes.
+        logDebug('[ChatProvider] Failed to persist user message: $e');
+        _markSaveFailed(userMsg.id);
       }
 
       // A cancel (or a newer generation) may have superseded this one while the
@@ -144,7 +143,13 @@ class ChatProvider extends ChangeNotifier {
   /// Persists [message] unless the chat was cleared while the write was in
   /// flight. The compensating delete keeps storage consistent with the list.
   Future<void> _persist(Message message, {required int epoch}) async {
-    await _storage.addMessage(message);
+    try {
+      await _storage.addMessage(message);
+    } catch (e) {
+      logDebug('[ChatProvider] Failed to persist ${message.id}: $e');
+      _markSaveFailed(message.id);
+      return;
+    }
     if (epoch != _chatEpoch) {
       try {
         await _storage.deleteMessage(message.id);
@@ -152,6 +157,42 @@ class ChatProvider extends ChangeNotifier {
         logDebug('[ChatProvider] Failed to drop superseded write: $e');
       }
     }
+  }
+
+  void _markSaveFailed(String id) {
+    final index = _messages.indexWhere((m) => m.id == id);
+    if (index == -1) return;
+    _messages[index] = _messages[index].copyWith(saveFailed: true);
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Retries the storage write for the message at [index] after a failed
+  /// persist. Success clears [Message.saveFailed]; failure keeps it set so the
+  /// UI can offer Retry again. Never throws.
+  Future<void> retrySave(int index) async {
+    if (index < 0 || index >= _messages.length) return;
+    final message = _messages[index];
+    if (!message.saveFailed) return;
+    try {
+      await _storage.addMessage(message);
+      final current = _messages.indexWhere((m) => m.id == message.id);
+      if (current == -1) return;
+      _messages[current] = _messages[current].copyWith(saveFailed: false);
+      if (!_disposed) notifyListeners();
+    } catch (e) {
+      logDebug('[ChatProvider] Retry save failed for ${message.id}: $e');
+      // Keep the flag set; the caller may retry again.
+    }
+  }
+
+  /// Sends the user turn "Continue" when the last message is an assistant
+  /// reply that was stopped. Uses the normal send path, including its busy
+  /// slot, so it is refused while another answer is generating.
+  Future<void> continueResponse() async {
+    if (_messages.isEmpty) return;
+    final last = _messages.last;
+    if (last.isUser || !last.wasStopped) return;
+    await sendMessage('Continue');
   }
 
   String _buildPrompt(String userMessage, List<Message> history) {

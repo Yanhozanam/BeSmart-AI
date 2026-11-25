@@ -55,6 +55,12 @@ class FakeStorageService implements StorageService {
   /// When set, the next finalized assistant write throws this.
   Object? failNextFinalWrite;
 
+  /// When set, the next user-message write throws this.
+  Object? failNextUserWrite;
+
+  /// When set, the next write of any kind throws this (used by retrySave).
+  Object? failNextAdd;
+
   /// When set, the next deleteMessage call throws this.
   Object? failNextDelete;
 
@@ -68,9 +74,19 @@ class FakeStorageService implements StorageService {
 
   @override
   Future<void> addMessage(Message message) async {
+    final genericFailure = failNextAdd;
+    if (genericFailure != null) {
+      failNextAdd = null;
+      throw genericFailure;
+    }
     if (message.isUser) {
       final gate = userWriteGate;
       if (gate != null) await gate.future;
+      final failure = failNextUserWrite;
+      if (failure != null) {
+        failNextUserWrite = null;
+        throw failure;
+      }
     } else if (!message.isStreaming) {
       if (!finalWriteStarted.isCompleted) finalWriteStarted.complete();
       final gate = finalWriteGate;
