@@ -1,67 +1,70 @@
 import 'package:flutter/material.dart';
 import '../config/model_config.dart';
 import '../services/device_info.dart';
-import '../services/device_policy.dart';
 import '../services/model_manager.dart';
+import '../services/onboarding_controller.dart';
 import '../services/storage_service.dart';
 import '../theme/app_colors.dart';
 import 'chat_screen.dart';
 import 'download_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key});
+  const OnboardingScreen({
+    super.key,
+    this.detectDevice,
+    this.storage,
+    this.modelManager,
+  });
+
+  /// Test seams. Production uses [DeviceInfo.detect], [StorageService] and
+  /// [ModelManager].
+  final Future<DeviceInfo> Function()? detectDevice;
+  final StorageService? storage;
+  final ModelManager? modelManager;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  bool _checking = true;
-  ModelTier _recommendedTier = ModelTier.standard;
-  bool _canRunStandard = true;
-  ModelTier _selectedTier = ModelTier.standard;
+  late final OnboardingController _controller;
   final PageController _pageController = PageController();
   int _currentPage = 0;
 
   @override
   void initState() {
     super.initState();
-    _performCheck();
+    _controller = OnboardingController(
+      storage: widget.storage,
+      modelManager: widget.modelManager,
+      detectDevice: widget.detectDevice,
+    );
+    _controller.check();
   }
 
   @override
   void dispose() {
+    _controller.dispose();
     _pageController.dispose();
     super.dispose();
   }
 
-  Future<void> _performCheck() async {
-    final info = await DeviceInfo.detect();
-    final canRunStandard = DevicePolicy.meetsStandardRequirements(
-      ramMB: info.ramMB,
-      freeStorageMB: info.freeStorageMB,
-    );
-    final recommended = DevicePolicy.recommendedTier(
-      ramMB: info.ramMB,
-      freeStorageMB: info.freeStorageMB,
-    );
-
-    setState(() {
-      _recommendedTier = recommended;
-      _selectedTier = recommended;
-      _canRunStandard = canRunStandard;
-      _checking = false;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (_checking) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
-    }
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        if (_controller.isChecking) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return _buildContent(context);
+      },
+    );
+  }
 
+  Widget _buildContent(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -135,9 +138,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          _selectedTier == ModelTier.lite
-                              ? '~${ModelConfig.displaySizeForTier(_selectedTier)} download. WiFi recommended.'
-                              : '~${ModelConfig.displaySizeForTier(_selectedTier)} download. WiFi strongly recommended.',
+                          _controller.selectedTier == ModelTier.lite
+                              ? '~${ModelConfig.displaySizeForTier(_controller.selectedTier)} download. WiFi recommended.'
+                              : '~${ModelConfig.displaySizeForTier(_controller.selectedTier)} download. WiFi strongly recommended.',
                           style: const TextStyle(fontSize: 13, color: AppColors.warningText),
                         ),
                       ),
@@ -303,7 +306,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _tierCard(ModelTier.lite),
         const SizedBox(height: 12),
         _tierCard(ModelTier.standard),
-        if (!_canRunStandard) ...[
+        if (!_controller.canRunStandard) ...[
           const SizedBox(height: 8),
           const Padding(
             padding: EdgeInsets.only(top: 8),
@@ -319,12 +322,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _tierCard(ModelTier tier) {
-    final isSelected = _selectedTier == tier;
-    final isRecommended = tier == _recommendedTier;
+    final isSelected = _controller.selectedTier == tier;
+    final isRecommended = tier == _controller.recommendedTier;
     final config = _getTierConfig(tier);
 
     return GestureDetector(
-      onTap: () => setState(() => _selectedTier = tier),
+      onTap: () => _controller.selectTier(tier),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.all(16),
@@ -480,23 +483,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  void _onContinue() async {
-    final storage = StorageService();
-    await storage.setOnboardingDone();
-    await storage.setModelTier(_selectedTier);
-
+  Future<void> _onContinue() async {
+    final goToChat = await _controller.finish();
     if (!mounted) return;
-
-    final modelReady = ModelManager().isReady;
-    if (modelReady && ModelManager().info.tier == _selectedTier) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const ChatScreen()),
-      );
-    } else {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const DownloadScreen()),
-      );
-    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => goToChat ? const ChatScreen() : const DownloadScreen(),
+      ),
+    );
   }
 }
 

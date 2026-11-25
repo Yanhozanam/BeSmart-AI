@@ -125,14 +125,21 @@ class FakeStorageService implements StorageService {
   @override
   ModelTier getModelTier() => ModelTier.lite;
 
+  bool onboardingDoneSaved = false;
+  ModelTier? savedTier;
+
   @override
-  Future<void> setModelTier(ModelTier tier) async {}
+  Future<void> setModelTier(ModelTier tier) async {
+    savedTier = tier;
+  }
 
   @override
   bool getOnboardingDone() => true;
 
   @override
-  Future<void> setOnboardingDone() async {}
+  Future<void> setOnboardingDone() async {
+    onboardingDoneSaved = true;
+  }
 
   @override
   Future<void> setDeviceInfo(Map<String, dynamic> info) async {}
