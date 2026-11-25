@@ -7,6 +7,7 @@ import '../providers/model_provider.dart';
 import '../services/model_service.dart';
 import '../services/model_manager.dart' show ModelDeletionFailed;
 import '../services/device_info.dart';
+import '../services/device_policy.dart';
 import '../services/storage_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/size_formatter.dart';
@@ -540,7 +541,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<bool> _hasEnoughResources() async {
     final info = await DeviceInfo.detect();
-    return info.ramMB >= 4096 && info.freeStorageMB >= 5000;
+    return DevicePolicy.meetsStandardRequirements(
+      ramMB: info.ramMB,
+      freeStorageMB: info.freeStorageMB,
+    );
   }
 
   Future<Map<String, String>> _getDebugInfo(ModelTier tier) async {

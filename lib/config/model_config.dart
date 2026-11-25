@@ -36,6 +36,10 @@ class ModelConfig {
   static const int stdMaxTokens = 512;
 
   // SHARED
+  /// Device gate for the Standard tier, shared by onboarding and settings.
+  static const int minRamMB = 4096;
+  static const int minFreeStorageMB = 5000;
+
   static const int threads = 4;
   static const double temperature = 0.7;
   static const double topP = 0.95;

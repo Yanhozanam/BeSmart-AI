@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../config/model_config.dart';
 import '../services/device_info.dart';
+import '../services/device_policy.dart';
 import '../services/model_manager.dart';
 import '../services/storage_service.dart';
 import '../theme/app_colors.dart';
@@ -36,8 +37,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _performCheck() async {
     final info = await DeviceInfo.detect();
-    final canRunStandard = info.ramMB >= 4096 && info.freeStorageMB >= 5000;
-    final recommended = canRunStandard ? ModelTier.standard : ModelTier.lite;
+    final canRunStandard = DevicePolicy.meetsStandardRequirements(
+      ramMB: info.ramMB,
+      freeStorageMB: info.freeStorageMB,
+    );
+    final recommended = DevicePolicy.recommendedTier(
+      ramMB: info.ramMB,
+      freeStorageMB: info.freeStorageMB,
+    );
 
     setState(() {
       _recommendedTier = recommended;
