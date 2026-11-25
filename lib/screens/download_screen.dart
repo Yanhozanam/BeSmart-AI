@@ -1,281 +1,54 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import '../config/model_config.dart';
-import '../services/model_manager.dart'
-    show ModelManager, ModelStatus, ModelInfo;
+import '../services/download_api.dart';
+import '../services/download_controller.dart';
+import '../services/model_manager.dart' show ModelManager;
 import '../theme/app_colors.dart';
 import '../utils/size_formatter.dart';
 import 'chat_screen.dart';
 
 class DownloadScreen extends StatefulWidget {
-  const DownloadScreen({super.key});
+  const DownloadScreen({super.key, this.manager, this.partialSize});
+
+  /// Test seams. Production uses the [ModelManager] singleton and the
+  /// `.part` file on disk.
+  final DownloadApi? manager;
+  final Future<int?> Function(ModelTier tier)? partialSize;
 
   @override
   State<DownloadScreen> createState() => _DownloadScreenState();
 }
 
 class _DownloadScreenState extends State<DownloadScreen> {
-  double _progress = 0.0;
-  int _received = 0;
-  int _total = 0;
-  bool _isDownloading = false;
-  bool _isVerifying = false;
-  bool _canVerify = false;
-  bool _hasError = false;
-  String _errorMessage = '';
-  bool _isLoadError = false;
-  bool _isTrustError = false;
-  StreamSubscription<ModelInfo>? _subscription;
-  ModelTier _currentTier = ModelTier.standard;
-  int _speedBytesPerSec = 0;
-  int _etaSeconds = 0;
-  DateTime? _lastSpeedCheck;
-  int _lastSpeedBytes = 0;
+  late final DownloadController _controller;
+  bool _navigated = false;
 
   @override
   void initState() {
     super.initState();
-    _subscription = ModelManager().statusStream.listen(_onStatusChange);
-    _currentTier =
-        ModelManager().pendingDownloadTier ?? ModelManager().info.tier;
-    _total = ModelConfig.expectedSizeBytesForTier(_currentTier);
-    _checkAndStart();
+    _controller = DownloadController(
+      manager: widget.manager,
+      partialSize: widget.partialSize,
+    );
+    _controller.addListener(_onControllerChanged);
+    unawaited(_controller.start());
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (_controller.consumeReady()) {
+      _navigateToChat();
+    }
   }
 
   @override
   void dispose() {
-    _subscription?.cancel();
+    _controller.removeListener(_onControllerChanged);
+    _controller.dispose();
     super.dispose();
   }
-
-  void _onStatusChange(ModelInfo info) {
-    if (!mounted) return;
-    setState(() {
-      _currentTier = info.tier;
-      _total = ModelConfig.expectedSizeBytesForTier(info.tier);
-      _progress = info.progress;
-      if (info.status == ModelStatus.error ||
-          info.status == ModelStatus.loadFailed ||
-          info.status == ModelStatus.corrupted) {
-        _hasError = true;
-        _isDownloading = false;
-        _errorMessage = info.errorMessage ?? '';
-        _isLoadError = info.status == ModelStatus.loadFailed ||
-            (info.status == ModelStatus.error && _progress >= 1.0);
-        _isTrustError = false;
-        _isVerifying = false;
-      } else if (info.status == ModelStatus.unverified) {
-        // An installed file failed the startup trust check. Show why and
-        // offer a one-time in-place verification instead of silently
-        // downloading 924 MB+ in the background.
-        _isDownloading = false;
-        _hasError = true;
-        _errorMessage = info.errorMessage ?? '';
-        _isLoadError = false;
-        _isTrustError = true;
-      } else if (info.status == ModelStatus.ready) {
-        _isDownloading = false;
-        _isVerifying = false;
-        _navigateToChat();
-      } else if (info.status == ModelStatus.downloading) {
-        _isDownloading = true;
-        _hasError = false;
-        _errorMessage = '';
-        _isLoadError = false;
-        _isVerifying = false;
-      }
-    });
-    // The verify action is only valid while the file keeps the exact catalog
-    // size. Skip the stat while our own progress updates stream in.
-    if (info.status == ModelStatus.unverified && !_isVerifying) {
-      unawaited(_refreshCanVerify());
-    }
-  }
-
-  Future<void> _refreshCanVerify() async {
-    final bool canVerify =
-        await ModelManager().canVerifyModel(_currentTier);
-    if (mounted && canVerify != _canVerify) {
-      setState(() => _canVerify = canVerify);
-    }
-  }
-
-  Future<void> _checkAndStart() async {
-    final ModelManager manager = ModelManager();
-    // A model for another tier may still be live. Only the requested tier
-    // being ready means there is nothing to download.
-    if (manager.isReady && manager.activeTier == _currentTier) {
-      _navigateToChat();
-      return;
-    }
-
-    final info = manager.info;
-    if (info.status == ModelStatus.unverified) {
-      setState(() {
-        _hasError = true;
-        _errorMessage = info.errorMessage ?? '';
-        _isTrustError = true;
-      });
-      await _refreshCanVerify();
-      return;
-    }
-
-    final partialPath = await ModelConfig.partialModelPathForTier(_currentTier);
-    final partialFile = File(partialPath);
-
-    if (await partialFile.exists()) {
-      final partialSize = await partialFile.length();
-      setState(() {
-        _received = partialSize;
-        _progress = (partialSize / _total).clamp(0.0, 1.0);
-      });
-    }
-
-    await _startDownload();
-  }
-
-  Future<void> _startDownload() async {
-    setState(() {
-      _isDownloading = true;
-      _hasError = false;
-      _errorMessage = '';
-      _isLoadError = false;
-      _isTrustError = false;
-    });
-
-    try {
-      await ModelManager().downloadModel(
-        onProgress: (progress, received, total) {
-          if (mounted) {
-            setState(() {
-              final now = DateTime.now();
-              if (_lastSpeedCheck != null) {
-                final elapsed = now.difference(_lastSpeedCheck!).inMilliseconds;
-                if (elapsed >= 1000) {
-                  final bytesSinceLast = received - _lastSpeedBytes;
-                  _speedBytesPerSec = (bytesSinceLast / (elapsed / 1000)).round();
-                  _lastSpeedCheck = now;
-                  _lastSpeedBytes = received;
-                }
-              } else {
-                _lastSpeedCheck = now;
-                _lastSpeedBytes = received;
-              }
-
-              _progress = progress;
-              _received = received;
-              _total = total;
-
-              final remaining = total - received;
-              _etaSeconds = _speedBytesPerSec > 0
-                  ? (remaining / _speedBytesPerSec).round()
-                  : 0;
-            });
-          }
-        },
-        tier: _currentTier,
-      );
-      // Navigate only when the model is actually ready; a cancelled or failed
-      // download must leave the student on this screen with a Retry action.
-      if (mounted && ModelManager().isReady) {
-        _navigateToChat();
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isDownloading = false;
-          _hasError = true;
-          _errorMessage = e.toString();
-          _isLoadError = _progress >= 1.0;
-          _isTrustError = false;
-        });
-      }
-    }
-  }
-
-  void _onRetry() {
-    _startDownload();
-  }
-
-  /// Hashes the installed file in place; no bytes are downloaded.
-  Future<void> _onVerify() async {
-    final ModelTier tier = _currentTier;
-    setState(() {
-      _isVerifying = true;
-      _canVerify = false;
-      _progress = 0.0;
-      _received = 0;
-      _total = ModelConfig.expectedSizeBytesForTier(tier);
-    });
-
-    try {
-      final bool verified = await ModelManager().verifyExistingModel(
-        tier: tier,
-        onProgress: (int bytesHashed, int total) {
-          if (!mounted) return;
-          setState(() {
-            _received = bytesHashed;
-            _total = total;
-            _progress = total == 0 ? 1.0 : bytesHashed / total;
-          });
-        },
-      );
-      if (!mounted) return;
-      if (!verified && ModelManager().info.status == ModelStatus.unverified) {
-        // Cancelled: the file is untouched, so offer verification again.
-        setState(() {
-          _isVerifying = false;
-          _hasError = true;
-          _isTrustError = true;
-          _errorMessage = ModelManager().info.errorMessage ?? '';
-          _progress = 0.0;
-          _received = 0;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isVerifying = false;
-          _hasError = true;
-          _isLoadError = true;
-          _isTrustError = false;
-          _errorMessage = e.toString();
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isVerifying = false);
-        unawaited(_refreshCanVerify());
-      }
-    }
-  }
-
-  void _onCancel() {
-    if (_isVerifying) {
-      ModelManager().cancelVerification();
-      setState(() {
-        _isVerifying = false;
-        _progress = 0.0;
-        _received = 0;
-        _hasError = true;
-        _isTrustError = true;
-        _errorMessage =
-            ModelManager().info.errorMessage ?? 'Verification cancelled.';
-      });
-      unawaited(_refreshCanVerify());
-      return;
-    }
-    ModelManager().cancelDownload();
-    setState(() {
-      _isDownloading = false;
-      _hasError = true;
-      _errorMessage = 'Download cancelled by user.';
-      _isTrustError = false;
-    });
-  }
-
-  bool _navigated = false;
 
   void _navigateToChat() {
     if (!mounted || _navigated) return;
@@ -320,16 +93,17 @@ class _DownloadScreenState extends State<DownloadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tierName = _currentTier == ModelTier.lite ? 'Lite' : 'Standard';
-    final modelName = _currentTier == ModelTier.lite
+    final state = _controller.state;
+    final tierName = state.tier == ModelTier.lite ? 'Lite' : 'Standard';
+    final modelName = state.tier == ModelTier.lite
         ? ModelConfig.liteModelName
         : ModelConfig.stdModelName;
-    final isLargeDownload = _currentTier == ModelTier.standard;
+    final isLargeDownload = state.tier == ModelTier.standard;
 
     return PopScope(
-      canPop: !_isDownloading,
+      canPop: !state.isDownloading,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _isDownloading) {
+        if (!didPop && state.isDownloading) {
           showDialog(
             context: context,
             builder: (ctx) => AlertDialog(
@@ -344,7 +118,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
                 ),
                 TextButton(
                   onPressed: () {
-                    ModelManager().cancelDownload();
+                    unawaited(_controller.cancel());
                     Navigator.pop(ctx);
                     Navigator.pop(context);
                   },
@@ -369,13 +143,13 @@ class _DownloadScreenState extends State<DownloadScreen> {
                   width: 80,
                   height: 80,
                   decoration: BoxDecoration(
-                    color: _hasError ? AppColors.errorBg : AppColors.mascotBadgeBg,
+                    color: state.hasError ? AppColors.errorBg : AppColors.mascotBadgeBg,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Icon(
                     Icons.menu_book_rounded,
                     size: 40,
-                    color: _hasError ? AppColors.errorText : AppColors.mascotBadgeIcon,
+                    color: state.hasError ? AppColors.errorText : AppColors.mascotBadgeIcon,
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -388,23 +162,23 @@ class _DownloadScreenState extends State<DownloadScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                _buildStatusText(tierName, modelName, isLargeDownload),
+                _buildStatusText(state, tierName, modelName, isLargeDownload),
                 const SizedBox(height: 40),
-                if (_isDownloading || _isVerifying || _progress > 0) ...[
+                if (state.isDownloading || state.isVerifying || state.progress > 0) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: LinearProgressIndicator(
-                      value: _isLoadError ? 1.0 : _progress,
+                      value: state.isLoadError ? 1.0 : state.progress,
                       minHeight: 12,
                       backgroundColor: AppColors.progressTrack,
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        _isLoadError ? AppColors.errorText : AppColors.primary,
+                        state.isLoadError ? AppColors.errorText : AppColors.primary,
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '${formatModelSize(_received)} / ${formatModelSize(_total)}',
+                    '${formatModelSize(state.received)} / ${formatModelSize(state.total)}',
                     style: const TextStyle(
                       fontSize: 14,
                       color: AppColors.textSecondary,
@@ -412,30 +186,34 @@ class _DownloadScreenState extends State<DownloadScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${(_progress * 100).toStringAsFixed(1)}%',
+                    '${(state.progress * 100).toStringAsFixed(1)}%',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: _isLoadError ? AppColors.errorText : AppColors.primary,
+                      color: state.isLoadError ? AppColors.errorText : AppColors.primary,
                     ),
                   ),
-                  if (_isDownloading && _speedBytesPerSec > 0) ...[
+                  if (state.isDownloading && state.speedBytesPerSec > 0) ...[
                     const SizedBox(height: 4),
                     Text(
-                      _formatSpeed(_speedBytesPerSec) +
-                          (_etaSeconds > 0 ? ' • ${_formatDuration(_etaSeconds)} left' : ''),
+                      _formatSpeed(state.speedBytesPerSec) +
+                          (state.etaSeconds > 0
+                              ? ' • ${_formatDuration(state.etaSeconds)} left'
+                              : ''),
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppColors.textMuted,
                       ),
                     ),
                   ],
-                  if (_isDownloading || _isVerifying) ...[
+                  if (state.isDownloading || state.isVerifying) ...[
                     const SizedBox(height: 16),
                     OutlinedButton.icon(
-                      onPressed: _onCancel,
+                      onPressed: () => _controller.cancel(),
                       icon: const Icon(Icons.stop_rounded, size: 18),
-                      label: Text(_isVerifying ? 'Cancel verification' : 'Cancel'),
+                      label: Text(
+                        state.isVerifying ? 'Cancel verification' : 'Cancel',
+                      ),
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: AppColors.errorText.withValues(alpha: 0.5)),
                         foregroundColor: AppColors.errorText,
@@ -444,9 +222,9 @@ class _DownloadScreenState extends State<DownloadScreen> {
                     ),
                   ],
                 ],
-                if (_hasError) ...[
+                if (state.hasError) ...[
                   const SizedBox(height: 24),
-                  _buildErrorMessage(),
+                  _buildErrorMessage(state),
                 ],
                 const Spacer(flex: 3),
               ],
@@ -457,8 +235,13 @@ class _DownloadScreenState extends State<DownloadScreen> {
     );
   }
 
-  Widget _buildStatusText(String tierName, String modelName, bool isLargeDownload) {
-    if (_isVerifying) {
+  Widget _buildStatusText(
+    DownloadViewState state,
+    String tierName,
+    String modelName,
+    bool isLargeDownload,
+  ) {
+    if (state.isVerifying) {
       return const Text(
         'Verifying the installed model...\n'
         'This checks the file already on your phone.',
@@ -466,7 +249,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
         style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
       );
     }
-    if (_hasError && _isLoadError) {
+    if (state.hasError && state.isLoadError) {
       return const Text(
         'Model downloaded but could not be loaded.\n'
         'Your device may not have enough memory.',
@@ -474,7 +257,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
         style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
       );
     }
-    if (_hasError && _isTrustError) {
+    if (state.hasError && state.isTrustError) {
       return const Text(
         'The installed model failed its integrity check.\n'
         'Tap Retry to download a clean copy.',
@@ -482,14 +265,14 @@ class _DownloadScreenState extends State<DownloadScreen> {
         style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
       );
     }
-    if (_hasError) {
+    if (state.hasError) {
       return const Text(
         'Download interrupted.\nTap Retry to try again.',
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
       );
     }
-    if (_isDownloading) {
+    if (state.isDownloading) {
       return Column(
         children: [
           const Text(
@@ -507,7 +290,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                'Large download (~${ModelConfig.displaySizeForTier(_currentTier)}). '
+                'Large download (~${ModelConfig.displaySizeForTier(state.tier)}). '
                 'WiFi strongly recommended.',
                 style: const TextStyle(
                   fontSize: 12,
@@ -529,8 +312,8 @@ class _DownloadScreenState extends State<DownloadScreen> {
     );
   }
 
-  Widget _buildErrorMessage() {
-    final display = _formatError(_errorMessage);
+  Widget _buildErrorMessage(DownloadViewState state) {
+    final display = _formatError(state.errorMessage);
 
     return Column(
       children: [
@@ -555,13 +338,13 @@ class _DownloadScreenState extends State<DownloadScreen> {
           ),
         const SizedBox(height: 24),
         DownloadErrorActions(
-          isLoadError: _isLoadError,
-          isDownloading: _isDownloading,
-          isVerifying: _isVerifying,
-          isTrustError: _isTrustError,
-          canVerify: _canVerify,
-          onRetry: _onRetry,
-          onVerify: _onVerify,
+          isLoadError: state.isLoadError,
+          isDownloading: state.isDownloading,
+          isVerifying: state.isVerifying,
+          isTrustError: state.isTrustError,
+          canVerify: state.canVerify,
+          onRetry: _controller.retry,
+          onVerify: _controller.verify,
         ),
       ],
     );

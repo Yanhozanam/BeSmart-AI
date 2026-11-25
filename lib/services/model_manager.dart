@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../config/model_config.dart';
 import '../utils/debug_logger.dart';
 import 'device_info.dart';
+import 'download_api.dart';
 import 'llm_service.dart';
 import 'model_integrity.dart';
 
@@ -196,7 +197,7 @@ class ModelInfo {
   }
 }
 
-class ModelManager {
+class ModelManager implements DownloadApi {
   static final ModelManager _instance = ModelManager._internal();
   factory ModelManager() => _instance;
 
@@ -267,15 +268,20 @@ class ModelManager {
   final bool _skipModelVerification;
   int _activeGenerations = 0;
 
+  @override
   Stream<ModelInfo> get statusStream => _statusController.stream;
+  @override
   ModelInfo get info => _info;
+  @override
   bool get isReady => _info.isReady;
 
   /// The tier whose service is actually loaded, or null when nothing is.
+  @override
   ModelTier? get activeTier => _loadedTier;
 
   /// The tier a later download should install when it differs from the live
   /// one, or null when no download target is pending.
+  @override
   ModelTier? get pendingDownloadTier => _pendingDownloadTier;
 
   /// True while at least one generation stream is open. Tier switches are
@@ -428,6 +434,7 @@ class ModelManager {
     _pendingDownloadTier = tier;
   }
 
+  @override
   Future<void> downloadModel({
     void Function(double progress, int received, int total)? onProgress,
     ModelTier tier = ModelTier.standard,
@@ -686,6 +693,7 @@ class ModelManager {
   /// True when [tier] has an installed file whose size is exactly the catalog
   /// size. Such a file can be verified in place instead of downloading it
   /// again; a wrong-size file cannot, because the check could never match.
+  @override
   Future<bool> canVerifyModel(ModelTier tier) async {
     final modelPath = await ModelConfig.modelPathForTier(tier);
     final modelFile = File(modelPath);
@@ -709,6 +717,7 @@ class ModelManager {
   /// file untouched with no marker and returns false.
   ///
   /// [onProgress] receives the cumulative bytes hashed and the catalog size.
+  @override
   Future<bool> verifyExistingModel({
     ModelTier tier = ModelTier.standard,
     void Function(int bytesHashed, int totalBytes)? onProgress,
@@ -813,10 +822,12 @@ class ModelManager {
   }
 
   /// Stops an in-flight [verifyExistingModel] between chunks.
+  @override
   void cancelVerification() {
     _verifyCanceled = true;
   }
 
+  @override
   Future<void> cancelDownload() async {
     _downloadCanceled = true;
     try {
