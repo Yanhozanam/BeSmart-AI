@@ -11,6 +11,7 @@ void main() {
       expect(tokens.surface, isNotNull);
       expect(tokens.surfaceAlt, isNotNull);
       expect(tokens.border, isNotNull);
+      expect(tokens.borderStrong, isNotNull);
       expect(tokens.text, isNotNull);
       expect(tokens.textMuted, isNotNull);
       expect(tokens.accent, isNotNull);

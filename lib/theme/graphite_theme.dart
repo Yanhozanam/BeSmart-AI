@@ -50,7 +50,7 @@ ThemeData buildGraphiteTheme() {
     surfaceContainer: tokens.surface,
     surfaceContainerHigh: tokens.surfaceAlt,
     surfaceContainerHighest: tokens.surfaceAlt,
-    outline: tokens.border,
+    outline: tokens.borderStrong,
     outlineVariant: tokens.border,
     shadow: clear,
     scrim: tokens.bg,
@@ -139,10 +139,10 @@ ThemeData buildGraphiteTheme() {
         vertical: AppTokens.spacing12,
       ),
       border: inputShape.copyWith(
-        borderSide: BorderSide(color: tokens.border),
+        borderSide: BorderSide(color: tokens.borderStrong),
       ),
       enabledBorder: inputShape.copyWith(
-        borderSide: BorderSide(color: tokens.border),
+        borderSide: BorderSide(color: tokens.borderStrong),
       ),
       focusedBorder: inputShape.copyWith(
         borderSide: BorderSide(color: tokens.accent, width: 1.5),
@@ -203,7 +203,7 @@ ThemeData buildGraphiteTheme() {
           (Set<WidgetState> states) => BorderSide(
             color: states.contains(WidgetState.disabled)
                 ? tokens.textMuted
-                : tokens.border,
+                : tokens.borderStrong,
           ),
         ),
         overlayColor: WidgetStatePropertyAll<Color>(

@@ -11,6 +11,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.surface,
     required this.surfaceAlt,
     required this.border,
+    required this.borderStrong,
     required this.text,
     required this.textMuted,
     required this.accent,
@@ -30,6 +31,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     surface: Color(0xFF141416),
     surfaceAlt: Color(0xFF1D1D20),
     border: Color(0xFF2A2A2E),
+    borderStrong: Color(0xFF6A6A72),
     text: Color(0xFFF2F2F3),
     textMuted: Color(0xFF9A9AA1),
     accent: Color(0xFFECECEE),
@@ -47,6 +49,10 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color surface;
   final Color surfaceAlt;
   final Color border;
+
+  /// Interactive boundary: input outlines, outline buttons, selected cards.
+  /// `border` stays for decorative dividers only.
+  final Color borderStrong;
   final Color text;
   final Color textMuted;
   final Color accent;
@@ -133,6 +139,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? surface,
     Color? surfaceAlt,
     Color? border,
+    Color? borderStrong,
     Color? text,
     Color? textMuted,
     Color? accent,
@@ -150,6 +157,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       surface: surface ?? this.surface,
       surfaceAlt: surfaceAlt ?? this.surfaceAlt,
       border: border ?? this.border,
+      borderStrong: borderStrong ?? this.borderStrong,
       text: text ?? this.text,
       textMuted: textMuted ?? this.textMuted,
       accent: accent ?? this.accent,
@@ -174,6 +182,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       surface: Color.lerp(surface, other.surface, t)!,
       surfaceAlt: Color.lerp(surfaceAlt, other.surfaceAlt, t)!,
       border: Color.lerp(border, other.border, t)!,
+      borderStrong: Color.lerp(borderStrong, other.borderStrong, t)!,
       text: Color.lerp(text, other.text, t)!,
       textMuted: Color.lerp(textMuted, other.textMuted, t)!,
       accent: Color.lerp(accent, other.accent, t)!,

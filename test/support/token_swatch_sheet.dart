@@ -19,6 +19,7 @@ class TokenSwatchSheet extends StatelessWidget {
       ('surface', tokens.surface),
       ('surfaceAlt', tokens.surfaceAlt),
       ('border', tokens.border),
+      ('borderStrong', tokens.borderStrong),
       ('text', tokens.text),
       ('textMuted', tokens.textMuted),
       ('accent', tokens.accent),

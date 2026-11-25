@@ -26,30 +26,22 @@ void main() {
     'ok/okSoft': (tokens.ok, tokens.okSoft, 4.5),
     'warn/warnSoft': (tokens.warn, tokens.warnSoft, 4.5),
     'danger/dangerSoft': (tokens.danger, tokens.dangerSoft, 4.5),
-    'border/bg': (tokens.border, tokens.bg, 3.0),
-  };
-
-  // Known gap reported to the owner: design.md freezes these hex values, so
-  // the border token is not changed in Slice 0A. Measured 1.38:1.
-  const knownGaps = <String, String>{
-    'border/bg':
-        'Known gap: border/bg measures 1.38:1, below 3.0. Hex frozen by '
-            'design.md; reported to the owner for a decision.',
+    // `border` is deliberately decorative (dividers only); it does not need
+    // to encode a control boundary. Controls use `borderStrong`.
+    'borderStrong/bg': (tokens.borderStrong, tokens.bg, 3.0),
+    'borderStrong/surface': (tokens.borderStrong, tokens.surface, 3.0),
+    'borderStrong/surfaceAlt': (tokens.borderStrong, tokens.surfaceAlt, 3.0),
   };
 
   pairs.forEach((String name, (Color, Color, double) pair) {
     final double minimum = pair.$3;
-    test(
-      '$name meets WCAG ${minimum.toStringAsFixed(1)}:1',
-      () {
-        final double ratio = _contrastRatio(pair.$1, pair.$2);
-        expect(
-          ratio,
-          greaterThanOrEqualTo(minimum),
-          reason: '$name measured ${ratio.toStringAsFixed(2)}:1',
-        );
-      },
-      skip: knownGaps[name],
-    );
+    test('$name meets WCAG ${minimum.toStringAsFixed(1)}:1', () {
+      final double ratio = _contrastRatio(pair.$1, pair.$2);
+      expect(
+        ratio,
+        greaterThanOrEqualTo(minimum),
+        reason: '$name measured ${ratio.toStringAsFixed(2)}:1',
+      );
+    });
   });
 }

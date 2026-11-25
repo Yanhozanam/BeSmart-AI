@@ -15,7 +15,8 @@ Source of truth for how the UI looks and behaves. If a screen needs something th
 | bg | #0B0B0C | screen background |
 | surface | #141416 | cards, input, sheets, dialogs |
 | surfaceAlt | #1D1D20 | user bubble, chips, segmented controls |
-| border | #2A2A2E | outlines, dividers |
+| border | #2A2A2E | dividers only (decorative) |
+| borderStrong | #6A6A72 | input outlines, outline buttons, selected cards |
 | text | #F2F2F3 | primary text |
 | textMuted | #9A9AA1 | secondary text |
 | accent | #ECECEE | primary button fill, selected outline |
@@ -25,7 +26,7 @@ Source of truth for how the UI looks and behaves. If a screen needs something th
 | warn / warnSoft | #F2B26B / #2E2112 | interrupted, unverified, interrupted download |
 | danger / dangerSoft | #FF7B7B / #301717 | failed, corrupted, not saved |
 
-Rules: tokens live in one `ThemeExtension` (AppTokens). No hex and no `Colors.*` in widgets. Status never relies on colour alone: always icon or word too. Contrast of text on its background must be at least 4.5:1 (checked in a test). The old `AppColors` is deleted when the last screen has migrated. Light theme: later, same token names.
+Rules: tokens live in one `ThemeExtension` (AppTokens). No hex and no `Colors.*` in widgets. Status never relies on colour alone: always icon or word too. Contrast of text on its background must be at least 4.5:1 (checked in a test). `borderStrong` must be at least 3:1 on `bg`, `surface` and `surfaceAlt`; use it for anything the user has to find and tap. `border` is for dividers only and does not need to meet 3:1. The old `AppColors` is deleted when the last screen has migrated. Light theme: later, same token names.
 
 ## 3. Typography
 Inter, bundled as an asset (400, 500, 600), OFL licence file included. No runtime font fetching.

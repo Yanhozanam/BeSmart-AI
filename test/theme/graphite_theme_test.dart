@@ -19,7 +19,7 @@ void main() {
     expect(theme.colorScheme.surface, tokens.bg);
     expect(theme.colorScheme.onSurface, tokens.text);
     expect(theme.colorScheme.error, tokens.danger);
-    expect(theme.colorScheme.outline, tokens.border);
+    expect(theme.colorScheme.outline, tokens.borderStrong);
     expect(theme.scaffoldBackgroundColor, tokens.bg);
   });
 
@@ -51,7 +51,7 @@ void main() {
     );
     expect(
       outline.side!.resolve(<WidgetState>{})!.color,
-      tokens.border,
+      tokens.borderStrong,
     );
     expect(
       ghost.foregroundColor!.resolve(<WidgetState>{}),
