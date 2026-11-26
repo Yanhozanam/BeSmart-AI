@@ -1,19 +1,40 @@
 import 'package:flutter/foundation.dart';
 import '../config/model_config.dart';
+import '../services/device_info.dart';
 import '../services/model_service.dart';
+import '../services/model_switch_flow.dart';
+import '../services/storage_service.dart';
 
 class ModelProvider extends ChangeNotifier {
+  ModelProvider({
+    ModelService? service,
+    StorageService? storage,
+    Future<DeviceInfo> Function()? detectDevice,
+  })  : _service = service ?? ModelService(),
+        _storage = storage,
+        _detectDevice = detectDevice {
+    _service.addListener(_onServiceChange);
+    _load();
+  }
+
   final ModelService _service;
+  final StorageService? _storage;
+  final Future<DeviceInfo> Function()? _detectDevice;
+  ModelSwitchFlow? _switchFlow;
 
   ModelInfo get currentModel => _service.currentModel;
   ModelTier get currentTier => _service.currentTier;
   bool get isReady => _service.currentModel.status == ModelStatus.ready;
 
-  /// [service] is injectable so tests can supply a manager with fake services.
-  ModelProvider({ModelService? service}) : _service = service ?? ModelService() {
-    _service.addListener(_onServiceChange);
-    _load();
-  }
+  /// The settings screen's switch/delete decisions, owned here instead of in
+  /// the screen so the UI only renders results.
+  ModelSwitchFlow get switchFlow => _switchFlow ??= ModelSwitchFlow(
+        upgradeTier: upgradeTier,
+        selectTierForDownload: selectTierForDownload,
+        deleteModel: deleteModel,
+        storage: _storage,
+        detectDevice: _detectDevice,
+      );
 
   void _onServiceChange() {
     notifyListeners();

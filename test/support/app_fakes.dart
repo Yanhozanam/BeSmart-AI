@@ -46,6 +46,9 @@ class FakePathProvider with MockPlatformInterfaceMixin implements PathProviderPl
 class FakeStorageService implements StorageService {
   final List<Message> _persisted = [];
 
+  /// Language the app last persisted (or that the current session uses).
+  String? savedLanguage;
+
   /// Gate applied to user-message writes (the first await in sendMessage).
   Completer<void>? userWriteGate;
 
@@ -117,10 +120,12 @@ class FakeStorageService implements StorageService {
   }
 
   @override
-  String getLanguage() => 'en';
+  String getLanguage() => savedLanguage ?? 'en';
 
   @override
-  Future<void> setLanguage(String lang) async {}
+  Future<void> setLanguage(String lang) async {
+    savedLanguage = lang;
+  }
 
   @override
   ModelTier getModelTier() => ModelTier.lite;

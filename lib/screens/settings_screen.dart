@@ -5,29 +5,39 @@ import '../config/model_config.dart';
 import '../providers/chat_provider.dart';
 import '../providers/model_provider.dart';
 import '../services/model_service.dart';
-import '../services/model_manager.dart' show ModelDeletionFailed;
 import '../services/device_info.dart';
-import '../services/device_policy.dart';
 import '../services/storage_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/size_formatter.dart';
 import 'download_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({
+    super.key,
+    this.storage,
+    this.detectDevice,
+    this.downloadScreenBuilder,
+  });
+
+  /// Test seams. Production uses [StorageService], [DeviceInfo.detect] and
+  /// [DownloadScreen].
+  final StorageService? storage;
+  final Future<DeviceInfo> Function()? detectDevice;
+  final Widget Function()? downloadScreenBuilder;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final StorageService _storage = StorageService();
+  late final StorageService _storage;
   late String _language;
   late ModelTier _selectedTier;
 
   @override
   void initState() {
     super.initState();
+    _storage = widget.storage ?? StorageService();
     _language = _storage.getLanguage();
     _selectedTier = _storage.getModelTier();
   }
@@ -428,13 +438,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _storage.setLanguage(lang);
   }
 
-  void _onTierChanged(ModelTier tier, ModelTier currentTier) async {
+  Future<void> _onTierChanged(ModelTier tier, ModelTier currentTier) async {
     if (tier == _selectedTier) return;
 
     final tierName = tier == ModelTier.lite ? 'Lite' : 'Standard';
     final currentName = currentTier == ModelTier.lite ? 'Lite' : 'Standard';
 
-    if (tier == ModelTier.standard && !(await _hasEnoughResources())) {
+    final flow = context.read<ModelProvider>().switchFlow;
+    if (tier == ModelTier.standard &&
+        await flow.needsResourceWarning(tier, detectDevice: widget.detectDevice)) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -494,11 +506,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (confirmed != true) return;
     if (!mounted) return;
 
-    final provider = context.read<ModelProvider>();
-    final outcome = await provider.upgradeTier(tier);
+    final result = await flow.switchTier(tier);
     if (!mounted) return;
 
-    if (outcome == ModelSwitchOutcome.refusedGenerating) {
+    if (result.refused) {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -524,26 +535,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     setState(() => _selectedTier = tier);
-    await _storage.setModelTier(tier);
-    if (!mounted) return;
 
     // A failed switch left the previous model live and deleted nothing, so the
-    // download screen has to install the requested tier.
-    if (outcome == ModelSwitchOutcome.failed) {
-      provider.selectTierForDownload(tier);
-    }
+    // download screen has to install the requested tier. The flow already did
+    // that when the outcome said so.
 
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const DownloadScreen()),
-    );
-  }
-
-  Future<bool> _hasEnoughResources() async {
-    final info = await DeviceInfo.detect();
-    return DevicePolicy.meetsStandardRequirements(
-      ramMB: info.ramMB,
-      freeStorageMB: info.freeStorageMB,
+      MaterialPageRoute(
+        builder: (_) =>
+            widget.downloadScreenBuilder?.call() ?? const DownloadScreen(),
+      ),
     );
   }
 
@@ -584,41 +586,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           TextButton(
             onPressed: () async {
-              try {
-                final deleted = await provider.deleteModel();
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (!deleted && mounted) {
-                  await showDialog<void>(
-                    context: context,
-                    builder: (dialogCtx) => AlertDialog(
-                      backgroundColor: AppColors.surface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      title: const Text(
-                        'Model in use',
-                        style: TextStyle(color: AppColors.textPrimary),
-                      ),
-                      content: const Text(
-                        'This model is currently in use. Wait for the current '
-                        'answer to finish, or switch tiers before deleting it.',
-                        style: TextStyle(color: AppColors.textSecondary),
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(dialogCtx),
-                          child: const Text(
-                            'OK',
-                            style: TextStyle(color: AppColors.primary),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-              } on ModelDeletionFailed catch (e) {
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (!mounted) return;
+              final result = await provider.switchFlow.deleteModel();
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (!mounted) return;
+              if (result.failed) {
                 await showDialog<void>(
                   context: context,
                   builder: (dialogCtx) => AlertDialog(
@@ -632,8 +603,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     content: Text(
                       'These files could not be removed:\n'
-                      '${e.failures.join('\n')}',
+                      '${result.failures.join('\n')}',
                       style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogCtx),
+                        child: const Text(
+                          'OK',
+                          style: TextStyle(color: AppColors.primary),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+                return;
+              }
+              if (!result.deleted) {
+                await showDialog<void>(
+                  context: context,
+                  builder: (dialogCtx) => AlertDialog(
+                    backgroundColor: AppColors.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    title: const Text(
+                      'Model in use',
+                      style: TextStyle(color: AppColors.textPrimary),
+                    ),
+                    content: const Text(
+                      'This model is currently in use. Wait for the current '
+                      'answer to finish, or switch tiers before deleting it.',
+                      style: TextStyle(color: AppColors.textSecondary),
                     ),
                     actions: [
                       TextButton(
