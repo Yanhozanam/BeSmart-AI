@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'l10n/app_localizations.dart';
 import 'config/model_config.dart';
 import 'providers/chat_provider.dart';
+import 'providers/locale_controller.dart';
 import 'providers/model_provider.dart';
 import 'services/cache_manager.dart';
 import 'services/device_info.dart';
@@ -71,10 +72,12 @@ class BeSmartAIApp extends StatelessWidget {
             service: ModelService(manager: modelManager),
           ),
         ),
+        ChangeNotifierProvider(
+          create: (_) => LocaleController(storage: storage),
+        ),
       ],
-      child: ValueListenableBuilder<String>(
-        valueListenable: _LanguageNotifier(storage),
-        builder: (context, localeStr, _) {
+      child: Consumer<LocaleController>(
+        builder: (context, localeController, _) {
           return MaterialApp(
             title: 'BeSmart',
             debugShowCheckedModeBanner: false,
@@ -89,7 +92,7 @@ class BeSmartAIApp extends StatelessWidget {
               Locale('en'),
               Locale('fr'),
             ],
-            locale: Locale(localeStr),
+            locale: localeController.locale,
             home: _AppEntry(
               storage: storage,
               manager: modelManager ?? ModelManager(),
@@ -99,17 +102,6 @@ class BeSmartAIApp extends StatelessWidget {
         },
       ),
     );
-  }
-}
-
-class _LanguageNotifier extends ValueNotifier<String> {
-  _LanguageNotifier(StorageService storage) : super(storage.getLanguage()) {
-    _listenForChanges(storage);
-  }
-
-  Future<void> _listenForChanges(StorageService storage) async {
-    // This is a simple polling approach - in a real app you might use a stream
-    // For now, we just set the initial value
   }
 }
 

@@ -6,6 +6,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:provider/provider.dart';
 
 import 'package:be_smart_ai/config/model_config.dart';
+import 'package:be_smart_ai/providers/locale_controller.dart';
 import 'package:be_smart_ai/providers/model_provider.dart';
 import 'package:be_smart_ai/screens/settings_screen.dart';
 import 'package:be_smart_ai/services/device_info.dart';
@@ -209,15 +210,20 @@ void main() {
 
   testWidgets('the language tile persists the selection', (WidgetTester tester) async {
     final storage = FakeStorageService();
+    final localeController = LocaleController(storage: storage);
 
     await tester.pumpWidget(
-      ChangeNotifierProvider<ModelProvider>.value(
-        value: scriptedProvider(),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<LocaleController>.value(value: localeController),
+          ChangeNotifierProvider<ModelProvider>.value(value: scriptedProvider()),
+        ],
         child: MaterialApp(
           home: SettingsScreen(storage: storage),
         ),
       ),
     );
+    addTearDown(localeController.dispose);
     await _pumpFrame(tester);
 
     expect(find.text('English'), findsOneWidget);
@@ -226,6 +232,7 @@ void main() {
     await tester.tap(find.text('Français'));
     await _pumpFrame(tester);
 
+    expect(localeController.language, 'fr');
     expect(storage.savedLanguage, 'fr');
   });
 }

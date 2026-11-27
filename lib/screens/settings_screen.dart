@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config/model_config.dart';
 import '../providers/chat_provider.dart';
+import '../providers/locale_controller.dart';
 import '../providers/model_provider.dart';
 import '../services/model_service.dart';
 import '../services/device_info.dart';
@@ -433,9 +434,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _onLanguageChanged(String lang) async {
+  void _onLanguageChanged(String lang) {
+    context.read<LocaleController>().setLanguage(lang);
     setState(() => _language = lang);
-    await _storage.setLanguage(lang);
   }
 
   Future<void> _onTierChanged(ModelTier tier, ModelTier currentTier) async {
