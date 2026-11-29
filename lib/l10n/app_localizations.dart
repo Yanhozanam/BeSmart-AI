@@ -363,7 +363,7 @@ abstract class AppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'Downloading {tier} model... {progress}%'**
-  String chatModelDownloading(Object progress, Object tier);
+  String chatModelDownloading(Object tier, Object progress);
 
   /// Chat status line shown when the model is ready.
   ///
@@ -472,6 +472,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancel verification'**
   String get downloadCancelVerification;
+
+  /// Received and total download sizes.
+  ///
+  /// In en, this message translates to:
+  /// **'{received} / {total}'**
+  String downloadProgressSize(Object received, Object total);
+
+  /// Download progress percentage.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}%'**
+  String downloadProgressPercent(Object percent);
 
   /// App bar title of the chat screen.
   ///
@@ -635,6 +647,24 @@ abstract class AppLocalizations {
   /// **'BeSmart Lite — Fast, lightweight'**
   String get onboardingLiteDescription;
 
+  /// Tier name in the Lite model choice card.
+  ///
+  /// In en, this message translates to:
+  /// **'Lite Tier'**
+  String get onboardingLiteTier;
+
+  /// Tier name in the Standard model choice card.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard Tier'**
+  String get onboardingStandardTier;
+
+  /// Model name and display size in onboarding.
+  ///
+  /// In en, this message translates to:
+  /// **'{modelName} • {size}'**
+  String onboardingModelSize(Object modelName, Object size);
+
   /// Description of the Standard tier card.
   ///
   /// In en, this message translates to:
@@ -676,6 +706,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Language'**
   String get settingsLanguage;
+
+  /// Settings screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsTitle;
+
+  /// Debug information section heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Debug Info'**
+  String get settingsDebugInfo;
+
+  /// Label for the active tier in debug details.
+  ///
+  /// In en, this message translates to:
+  /// **'Active Tier'**
+  String get settingsDebugActiveTier;
+
+  /// Label for the model path in debug details.
+  ///
+  /// In en, this message translates to:
+  /// **'Model Path'**
+  String get settingsDebugModelPath;
+
+  /// Label for model file presence in debug details.
+  ///
+  /// In en, this message translates to:
+  /// **'File Exists'**
+  String get settingsDebugFileExists;
+
+  /// Label for the file size in debug details.
+  ///
+  /// In en, this message translates to:
+  /// **'File Size'**
+  String get settingsDebugFileSize;
+
+  /// Label for the expected file size in debug details.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected Size'**
+  String get settingsDebugExpectedSize;
+
+  /// File size and formatted size value in debug details.
+  ///
+  /// In en, this message translates to:
+  /// **'{bytes} bytes ({size})'**
+  String settingsDebugSizeValue(Object bytes, Object size);
+
+  /// Label for the model size check in debug details.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches Size'**
+  String get settingsDebugMatchesSize;
+
+  /// Formats one debug detail row.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}: {value}'**
+  String settingsDebugRow(Object label, Object value);
+
+  /// Displayed application version.
+  ///
+  /// In en, this message translates to:
+  /// **'BeSmart v1.0.0'**
+  String get settingsVersion;
+
+  /// Lite model name.
+  ///
+  /// In en, this message translates to:
+  /// **'Lite'**
+  String get settingsLite;
+
+  /// Standard model name.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get settingsStandard;
+
+  /// RAM requirement for Lite.
+  ///
+  /// In en, this message translates to:
+  /// **'3 GB+ RAM'**
+  String get settingsLiteRam;
+
+  /// RAM requirement for Standard.
+  ///
+  /// In en, this message translates to:
+  /// **'4 GB+ RAM'**
+  String get settingsStandardRam;
+
+  /// Storage requirement for Lite.
+  ///
+  /// In en, this message translates to:
+  /// **'1.5 GB+ storage'**
+  String get settingsLiteStorage;
+
+  /// Storage requirement for Standard.
+  ///
+  /// In en, this message translates to:
+  /// **'5 GB+ storage'**
+  String get settingsStandardStorage;
+
+  /// Badge on the selected active model.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get settingsActive;
+
+  /// Model name and display size on a tier card.
+  ///
+  /// In en, this message translates to:
+  /// **'{modelName} • {size}'**
+  String settingsModelSize(Object modelName, Object size);
+
+  /// Description of the Lite tier.
+  ///
+  /// In en, this message translates to:
+  /// **'BeSmart Lite — Fast, lightweight'**
+  String get settingsLiteDescription;
+
+  /// Description of the Standard tier.
+  ///
+  /// In en, this message translates to:
+  /// **'BeSmart Standard — Smarter, better reasoning'**
+  String get settingsStandardDescription;
+
+  /// Status for an unverified model.
+  ///
+  /// In en, this message translates to:
+  /// **'Model needs a clean download'**
+  String get settingsCleanDownloadRequired;
+
+  /// Confirm model tier switch action.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch'**
+  String get settingsSwitchAction;
+
+  /// Message shown when switching is refused during generation.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for the current answer to finish, then switch tiers.'**
+  String get settingsWaitForAnswer;
+
+  /// Generic dialog confirmation action.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get commonOK;
+
+  /// Confirmation message before deleting a model.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the downloaded {tier} model? You will need to download it again before chatting.'**
+  String settingsDeleteModelConfirmation(Object tier);
+
+  /// Title shown when model deletion fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete failed'**
+  String get settingsDeleteFailed;
+
+  /// Message listing files that could not be deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'These files could not be removed:\n{files}'**
+  String settingsDeleteFailedMessage(Object files);
+
+  /// Message shown when the active model cannot be deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'This model is currently in use. Wait for the current answer to finish, or switch tiers before deleting it.'**
+  String get settingsDeleteModelBusyMessage;
 
   /// Label of the English language radio tile.
   ///
@@ -759,7 +963,7 @@ abstract class AppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'Switch from {currentTier} to {newTier}? This will delete the {currentTier} model ({currentSize}) and download the {newTier} model ({newSize}). You\'ll need to wait for the download.'**
-  String settingsSwitchConfirmation(Object currentSize, Object currentTier, Object newSize, Object newTier);
+  String settingsSwitchConfirmation(Object currentTier, Object newTier, Object currentSize, Object newSize);
 
   /// Dialog title of the resource warning.
   ///
@@ -782,20 +986,20 @@ abstract class AppLocalizations {
   /// Status line shown when the model is ready.
   ///
   /// In en, this message translates to:
-  /// **'Model ready'**
-  String get settingsModelReady;
+  /// **'{tier} model ready'**
+  String settingsModelReady(Object tier);
 
   /// Status line shown when no model is downloaded.
   ///
   /// In en, this message translates to:
-  /// **'Model Not Downloaded'**
-  String get settingsModelNotDownloaded;
+  /// **'{tier} model not downloaded'**
+  String settingsModelNotDownloaded(Object tier);
 
   /// Status line shown while a model is downloading.
   ///
   /// In en, this message translates to:
   /// **'Downloading {tier} model... {progress}%'**
-  String settingsDownloadingModel(Object progress, Object tier);
+  String settingsDownloadingModel(Object tier, Object progress);
 
   /// Status line shown when a download failed.
   ///
