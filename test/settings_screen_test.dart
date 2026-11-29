@@ -6,6 +6,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:provider/provider.dart';
 
 import 'package:be_smart_ai/config/model_config.dart';
+import 'package:be_smart_ai/l10n/app_localizations.dart';
 import 'package:be_smart_ai/providers/locale_controller.dart';
 import 'package:be_smart_ai/providers/model_provider.dart';
 import 'package:be_smart_ai/screens/settings_screen.dart';
@@ -51,6 +52,8 @@ void main() {
       ChangeNotifierProvider<ModelProvider>.value(
         value: owner,
         child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: SettingsScreen(
             storage: storage,
             detectDevice: () async => device,
@@ -91,7 +94,8 @@ void main() {
     expect(storage.savedTier, isNull);
   });
 
-  testWidgets('confirming a failed switch persists the tier and opens the download '
+  testWidgets(
+      'confirming a failed switch persists the tier and opens the download '
       'screen', (WidgetTester tester) async {
     final storage = FakeStorageService();
     final provider = await pumpApp(
@@ -116,7 +120,8 @@ void main() {
     expect(find.byKey(const ValueKey('fake-download')), findsOneWidget);
   });
 
-  testWidgets('a switch refused while generating asks to wait and changes nothing',
+  testWidgets(
+      'a switch refused while generating asks to wait and changes nothing',
       (WidgetTester tester) async {
     final storage = FakeStorageService();
     final provider = await pumpApp(
@@ -166,7 +171,8 @@ void main() {
     expect(provider.deleteCalls, 1);
   });
 
-  testWidgets('a failed delete reports the failing files', (WidgetTester tester) async {
+  testWidgets('a failed delete reports the failing files',
+      (WidgetTester tester) async {
     final provider = await pumpApp(
       tester,
       storage: FakeStorageService(),
@@ -188,7 +194,8 @@ void main() {
     expect(find.textContaining('model.bin'), findsOneWidget);
   });
 
-  testWidgets('a successful delete closes the confirmation', (WidgetTester tester) async {
+  testWidgets('a successful delete closes the confirmation',
+      (WidgetTester tester) async {
     final provider = await pumpApp(
       tester,
       storage: FakeStorageService(),
@@ -208,17 +215,22 @@ void main() {
     expect(provider.deleteCalls, 1);
   });
 
-  testWidgets('the language tile persists the selection', (WidgetTester tester) async {
+  testWidgets('the language tile persists the selection',
+      (WidgetTester tester) async {
     final storage = FakeStorageService();
     final localeController = LocaleController(storage: storage);
 
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider<LocaleController>.value(value: localeController),
-          ChangeNotifierProvider<ModelProvider>.value(value: scriptedProvider()),
+          ChangeNotifierProvider<LocaleController>.value(
+              value: localeController),
+          ChangeNotifierProvider<ModelProvider>.value(
+              value: scriptedProvider()),
         ],
         child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: SettingsScreen(storage: storage),
         ),
       ),
