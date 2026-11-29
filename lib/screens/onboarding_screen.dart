@@ -131,18 +131,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   decoration: BoxDecoration(
                     color: AppColors.warningBg,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.warningText.withValues(alpha: 0.3)),
+                    border: Border.all(
+                        color: AppColors.warningText.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.wifi_rounded, size: 18, color: AppColors.warningText),
+                      const Icon(Icons.wifi_rounded,
+                          size: 18, color: AppColors.warningText),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           _controller.selectedTier == ModelTier.lite
                               ? '~${ModelConfig.displaySizeForTier(_controller.selectedTier)} download. WiFi recommended.'
                               : '~${ModelConfig.displaySizeForTier(_controller.selectedTier)} download. WiFi strongly recommended.',
-                          style: const TextStyle(fontSize: 13, color: AppColors.warningText),
+                          style: const TextStyle(
+                              fontSize: 13, color: AppColors.warningText),
                         ),
                       ),
                     ],
@@ -159,7 +162,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: Text(AppLocalizations.of(context)!.onboardingContinueButton),
+                  child: Text(
+                      AppLocalizations.of(context)!.onboardingContinueButton),
                 ),
               ],
               const SizedBox(height: 16),
@@ -313,7 +317,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               AppLocalizations.of(context)!.onboardingStandardRequires,
-              style: const TextStyle(color: AppColors.warningText, fontSize: 13),
+              style:
+                  const TextStyle(color: AppColors.warningText, fontSize: 13),
               textAlign: TextAlign.center,
             ),
           ),
@@ -359,7 +364,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                   child: Icon(
                     config.icon,
-                    color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                    color: isSelected
+                        ? AppColors.primary
+                        : AppColors.textSecondary,
                     size: 26,
                   ),
                 ),
@@ -371,7 +378,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       Row(
                         children: [
                           Text(
-                            '${config.name} Tier',
+                            config.name == 'Lite'
+                                ? AppLocalizations.of(context)!
+                                    .onboardingLiteTier
+                                : AppLocalizations.of(context)!
+                                    .onboardingStandardTier,
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -392,7 +403,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
-                                AppLocalizations.of(context)!.onboardingRecommended,
+                                AppLocalizations.of(context)!
+                                    .onboardingRecommended,
                                 style: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
@@ -405,7 +417,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${config.modelName} • ${config.size}',
+                        AppLocalizations.of(context)!.onboardingModelSize(
+                          config.modelName,
+                          config.size,
+                        ),
                         style: const TextStyle(
                           fontSize: 13,
                           color: AppColors.textSecondary,
@@ -423,8 +438,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                 ),
                 Icon(
-                  isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                  color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                  isSelected
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color:
+                      isSelected ? AppColors.primary : AppColors.textSecondary,
                   size: 24,
                 ),
               ],
