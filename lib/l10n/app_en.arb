@@ -1,475 +1,658 @@
 {
-    "@@locale": "en",
-    "@appTitle": {
-        "description": "Application title."
-    },
-    "appTitle": "BeSmart",
-    "@appStartupLoading": {
-        "description": "Shown while the model is being loaded at startup."
-    },
-    "appStartupLoading": "Getting BeSmart ready…",
-    "@appStartupSlowLoad": {
-        "description": "Shown when the startup load exceeds the slow threshold."
-    },
-    "appStartupSlowLoad": "Taking longer than usual",
-    "@appStartupRetry": {
-        "description": "Retry action for the startup slow-load hint."
-    },
-    "appStartupRetry": "Retry",
-    "@chatGreetingMorning": {
-        "description": "Chat greeting for hours before noon."
-    },
-    "chatGreetingMorning": "Good morning",
-    "@chatGreetingAfternoon": {
-        "description": "Chat greeting for afternoon hours."
-    },
-    "chatGreetingAfternoon": "Good afternoon",
-    "@chatGreetingEvening": {
-        "description": "Chat greeting for evening hours."
-    },
-    "chatGreetingEvening": "Good evening",
-    "@chatHowCanIHelp": {
-        "description": "Empty-state question shown before the first message."
-    },
-    "chatHowCanIHelp": "How can I help you study today?",
-    "@chatThinking": {
-        "description": "Input placeholder while a generation is streaming."
-    },
-    "chatThinking": "BeSmart is thinking...",
-    "@chatAskAnything": {
-        "description": "Input placeholder before any generation."
-    },
-    "chatAskAnything": "Ask anything...",
-    "@chatStopGenerating": {
-        "description": "Stop button label while generating."
-    },
-    "chatStopGenerating": "Stop generating",
-    "@chatClearAll": {
-        "description": "Menu label that clears the whole conversation."
-    },
-    "chatClearAll": "Clear all",
-    "@chatNewChat": {
-        "description": "Menu label that starts a new conversation."
-    },
-    "chatNewChat": "New Chat",
-    "@chatOpenSettings": {
-        "description": "Menu label that opens the settings screen."
-    },
-    "chatOpenSettings": "Open Settings",
-    "@chatClearChat": {
-        "description": "Clear-chat confirmation dialog title."
-    },
-    "chatClearChat": "Clear Chat",
-    "@chatClearChatMessage": {
-        "description": "Clear-chat confirmation dialog body."
-    },
-    "chatClearChatMessage": "Delete all messages? This cannot be undone.",
-    "@chatCancel": {
-        "description": "Cancel label used across dialogs and actions."
-    },
-    "chatCancel": "Cancel",
-    "@chatClear": {
-        "description": "Clear-chat confirmation confirm button label."
-    },
-    "chatClear": "Clear",
-    "@chatDelete": {
-        "description": "Delete action label (message list / dialogs)."
-    },
-    "chatDelete": "Delete",
-    "@chatVoiceComingSoon": {
-        "description": "Snackbar text for the voice input entry."
-    },
-    "chatVoiceComingSoon": "Voice input coming soon",
-    "@chatAttachmentComingSoon": {
-        "description": "Snackbar text for an unsupported attachment type."
-    },
-    "chatAttachmentComingSoon": "{type} attachment coming soon",
-    "@chatNoRecentAttachments": {
-        "description": "Empty-state copy when the user has no saved attachments."
-    },
-    "chatNoRecentAttachments": "No recent attachments",
-    "@chatSuggestionExplainConcept": {
-        "description": "Suggestion chip label that asks for an explanation."
-    },
-    "chatSuggestionExplainConcept": "Explain a concept",
-    "@chatSuggestionExplainPrompt": {
-        "description": "Prompt sent by the explain suggestion chip."
-    },
-    "chatSuggestionExplainPrompt": "Explain the concept of ",
-    "@chatSuggestionSummarize": {
-        "description": "Suggestion chip label that asks for a summary."
-    },
-    "chatSuggestionSummarize": "Summarize this text",
-    "@chatSuggestionSummarizePrompt": {
-        "description": "Prompt sent by the summarize suggestion chip."
-    },
-    "chatSuggestionSummarizePrompt": "Summarize the following: ",
-    "@chatSuggestionQuiz": {
-        "description": "Suggestion chip label that asks for quizzing."
-    },
-    "chatSuggestionQuiz": "Quiz me on a topic",
-    "@chatSuggestionQuizPrompt": {
-        "description": "Prompt sent by the quiz suggestion chip."
-    },
-    "chatSuggestionQuizPrompt": "Quiz me on the topic of ",
-    "@chatSuggestionHelpWriteEssay": {
-        "description": "Suggestion chip label that asks for an essay."
-    },
-    "chatSuggestionHelpWriteEssay": "Help me write an essay",
-    "@chatSuggestionHelpWriteEssayPrompt": {
-        "description": "Prompt sent by the essay suggestion chip."
-    },
-    "chatSuggestionHelpWriteEssayPrompt": "Help me write an essay about ",
-    "@chatMessageLabel": {
-        "description": "Label of the user message header."
-    },
-    "chatMessageLabel": "Message",
-    "@chatEditMessage": {
-        "description": "Edit action label on a chat message."
-    },
-    "chatEditMessage": "Edit",
-    "@chatDeleteMessage": {
-        "description": "Delete-message confirmation dialog title."
-    },
-    "chatDeleteMessage": "Delete message?",
-    "@chatDeleteMessageContent": {
-        "description": "Delete-message confirmation dialog body."
-    },
-    "chatDeleteMessageContent": "This cannot be undone.",
-    "@chatRegenerate": {
-        "description": "Regenerate action label on a chat message."
-    },
-    "chatRegenerate": "Regenerate",
-    "@chatCopy": {
-        "description": "Copy action label on a chat message."
-    },
-    "chatCopy": "Copy",
-    "@chatCopiedToClipboard": {
-        "description": "Snackbar text after copying a chat message."
-    },
-    "chatCopiedToClipboard": "Copied to clipboard",
-    "@chatNoProblem": {
-        "description": "Fallback short reply used when the user greets with a soft phrase."
-    },
-    "chatNoProblem": "No problem!",
-    "@chatModelError": {
-        "description": "Chat banner title while the model entered an error state."
-    },
-    "chatModelError": "Model Error",
-    "@chatModelNotDownloaded": {
-        "description": "Chat banner title while no model is installed."
-    },
-    "chatModelNotDownloaded": "Model Not Downloaded",
-    "@chatModelErrorMessage": {
-        "description": "Body of the chat model-error dialog."
-    },
-    "chatModelErrorMessage": "The AI model failed to load. Try reloading or re-downloading it.",
-    "@chatModelNotDownloadedMessage": {
-        "description": "Body of the chat model-not-downloaded dialog."
-    },
-    "chatModelNotDownloadedMessage": "Download the AI model to get real AI responses. Works fully offline after download.",
-    "@chatReloadModel": {
-        "description": "Dialog action that reloads the failed model."
-    },
-    "chatReloadModel": "Reload Model",
-    "@chatDownloadModel": {
-        "description": "Dialog action that opens the download screen."
-    },
-    "chatDownloadModel": "Download Model",
-    "@chatModelDownloading": {
-        "description": "Chat status line while a model download is running."
-    },
-    "chatModelDownloading": "Downloading {tier} model... {progress}%",
-    "@chatModelReady": {
-        "description": "Chat status line shown when the model is ready."
-    },
-    "chatModelReady": "{modelName} ready",
-    "@chatModelErrorAction": {
-        "description": "Primary action of the chat model-error banner."
-    },
-    "chatModelErrorAction": "Fix",
-    "@chatModelDownloadAction": {
-        "description": "Primary action of the chat model-not-downloaded banner."
-    },
-    "chatModelDownloadAction": "Download",
-    "@downloadCancel": {
-        "description": "Cancel label for download actions."
-    },
-    "downloadCancel": "Cancel",
-    "@downloadCancelDownload": {
-        "description": "Download cancel confirmation dialog title."
-    },
-    "downloadCancelDownload": "Cancel download?",
-    "@downloadCancelDownloadMessage": {
-        "description": "Body of the download cancel confirmation dialog."
-    },
-    "downloadCancelDownloadMessage": "The download will be cancelled and you can retry later.",
-    "@downloadKeepDownloading": {
-        "description": "Confirm button of the download cancel dialog."
-    },
-    "downloadKeepDownloading": "Keep downloading",
-    "@downloadRetryButton": {
-        "description": "Retry action label for failed downloads."
-    },
-    "downloadRetryButton": "Retry",
-    "@downloadVerifyExisting": {
-        "description": "Verify-existing-file action label."
-    },
-    "downloadVerifyExisting": "Verify existing file",
-    "@downloadSettingUp": {
-        "description": "Download screen status while the model is being set up."
-    },
-    "downloadSettingUp": "Setting up BeSmart",
-    "@downloadPreparingModel": {
-        "description": "Download screen status while the model is preparing."
-    },
-    "downloadPreparingModel": "Preparing your AI model...\nMake sure you're connected to good WiFi.",
-    "@downloadLargeDownload": {
-        "description": "Warning about large downloads, with the human readable size passed in."
-    },
-    "downloadLargeDownload": "Large download (~{size}). WiFi strongly recommended.",
-    "@downloadVerifying": {
-        "description": "Download screen status while verifying the installed file."
-    },
-    "downloadVerifying": "Verifying the installed model...\nThis checks the file already on your phone.",
-    "@downloadLoadFailed": {
-        "description": "Message for a download whose result could not be loaded."
-    },
-    "downloadLoadFailed": "Model downloaded but could not be loaded.\nYour device may not have enough memory.",
-    "@downloadIntegrityFailed": {
-        "description": "Message for a failed model integrity check."
-    },
-    "downloadIntegrityFailed": "The installed model failed its integrity check.\nTap Retry to download a clean copy.",
-    "@downloadInterrupted": {
-        "description": "Message for an interrupted download."
-    },
-    "downloadInterrupted": "Download interrupted.\nTap Retry to try again.",
-    "@downloadPleaseWait": {
-        "description": "Status line shown while a download is in progress."
-    },
-    "downloadPleaseWait": "Please wait, BeSmart is getting ready.\nMake sure you are connected to good WiFi.",
-    "@downloadCancelVerification": {
-        "description": "Cancel action label for the verification step."
-    },
-    "downloadCancelVerification": "Cancel verification",
-    "@chatTitle": {
-        "description": "App bar title of the chat screen."
-    },
-    "chatTitle": "Study with BeSmart",
-    "@chatMenu": {
-        "description": "Menu section header of the chat bottom sheet."
-    },
-    "chatMenu": "Menu",
-    "@chatMenuSettings": {
-        "description": "Menu entry that opens the settings screen."
-    },
-    "chatMenuSettings": "Settings",
-    "@chatComingSoon": {
-        "description": "Coming soon badge for an unavailable attach option."
-    },
-    "chatComingSoon": "Coming soon",
-    "@chatAddToChat": {
-        "description": "Title of the attach sheet."
-    },
-    "chatAddToChat": "Add to chat",
-    "@chatRecent": {
-        "description": "Section header for recent attachments."
-    },
-    "chatRecent": "Recent",
-    "@chatModelErrorHint": {
-        "description": "Chat model-error banner line."
-    },
-    "chatModelErrorHint": "Model error — tap to fix",
-    "@chatModelNotDownloadedHint": {
-        "description": "Chat model-not-downloaded banner line."
-    },
-    "chatModelNotDownloadedHint": "Model not downloaded — need AI?",
-    "@chatAttachmentPhoto": {
-        "description": "Attach tile label for photos."
-    },
-    "chatAttachmentPhoto": "Photo",
-    "@chatAttachmentPhotoHint": {
-        "description": "Attach tile description for photos."
-    },
-    "chatAttachmentPhotoHint": "Choose from gallery",
-    "@chatAttachmentCamera": {
-        "description": "Attach tile label for the camera."
-    },
-    "chatAttachmentCamera": "Camera",
-    "@chatAttachmentCameraHint": {
-        "description": "Attach tile description for the camera."
-    },
-    "chatAttachmentCameraHint": "Take a photo",
-    "@chatAttachmentFile": {
-        "description": "Attach tile label for files."
-    },
-    "chatAttachmentFile": "File",
-    "@chatAttachmentFileHint": {
-        "description": "Attach tile description for files."
-    },
-    "chatAttachmentFileHint": "Attach a document",
-    "@chatAttachmentVoice": {
-        "description": "Attach tile label for voice."
-    },
-    "chatAttachmentVoice": "Voice",
-    "@chatAttachmentVoiceHint": {
-        "description": "Attach tile description for voice."
-    },
-    "chatAttachmentVoiceHint": "Record voice message",
-    "@onboardingWorksOffline": {
-        "description": "Title of the onboarding page about offline mode."
-    },
-    "onboardingWorksOffline": "Works Offline",
-    "@onboardingNoInternet": {
-        "description": "Body of the offline mode page."
-    },
-    "onboardingNoInternet": "No internet? No problem.",
-    "@onboardingNoProblem": {
-        "description": "Body of the offline mode page."
-    },
-    "onboardingNoProblem": "No internet? No problem.\nBeSmart runs entirely on your phone.\nNo data charges, no tracking.",
-    "@onboardingDataStaysPrivate": {
-        "description": "Title of the privacy page."
-    },
-    "onboardingDataStaysPrivate": "Your Data Stays Private",
-    "@onboardingAllAIProcessing": {
-        "description": "Body of the privacy page."
-    },
-    "onboardingAllAIProcessing": "All AI processing happens on-device.\nNothing leaves your phone.\nNo account needed — just download and go.",
-    "@onboardingChooseModel": {
-        "description": "Title of the model choice page."
-    },
-    "onboardingChooseModel": "Choose Your Model",
-    "@onboardingNext": {
-        "description": "Next button label on the onboarding carousel."
-    },
-    "onboardingNext": "Next",
-    "@onboardingContinueButton": {
-        "description": "Continue button label on the onboarding carousel."
-    },
-    "onboardingContinueButton": "Continue",
-    "@onboardingPickModelSize": {
-        "description": "Subtitle of the model choice page."
-    },
-    "onboardingPickModelSize": "Pick the size that fits your phone",
-    "@onboardingRecommended": {
-        "description": "Recommended badge for a tier card."
-    },
-    "onboardingRecommended": "Recommended",
-    "@onboardingLiteDescription": {
-        "description": "Description of the Lite tier card."
-    },
-    "onboardingLiteDescription": "BeSmart Lite — Fast, lightweight",
-    "@onboardingStandardDescription": {
-        "description": "Description of the Standard tier card."
-    },
-    "onboardingStandardDescription": "BeSmart Standard — Smarter, better reasoning",
-    "@onboardingLiteRam": {
-        "description": "RAM requirement line for the Lite tier."
-    },
-    "onboardingLiteRam": "3 GB+ RAM",
-    "@onboardingStandardRam": {
-        "description": "RAM requirement line for the Standard tier."
-    },
-    "onboardingStandardRam": "4 GB+ RAM",
-    "@onboardingLiteStorage": {
-        "description": "Storage requirement line for the Lite tier."
-    },
-    "onboardingLiteStorage": "1.5 GB+ storage",
-    "@onboardingStandardStorage": {
-        "description": "Storage requirement line for the Standard tier."
-    },
-    "onboardingStandardStorage": "5 GB+ storage",
-    "@onboardingStandardRequires": {
-        "description": "Warning line for the Standard tier requirement."
-    },
-    "onboardingStandardRequires": "Standard tier requires 4 GB+ RAM and 5 GB+ storage.",
-    "@settingsLanguage": {
-        "description": "Section header for the language settings."
-    },
-    "settingsLanguage": "Language",
-    "@settingsEnglish": {
-        "description": "Label of the English language radio tile."
-    },
-    "settingsEnglish": "English",
-    "@settingsFrench": {
-        "description": "Label of the French language radio tile."
-    },
-    "settingsFrench": "Français",
-    "@settingsModelTier": {
-        "description": "Section header for the model tier selector."
-    },
-    "settingsModelTier": "Model Tier",
-    "@settingsModelManagement": {
-        "description": "Section header for the model management actions."
-    },
-    "settingsModelManagement": "Model Management",
-    "@settingsData": {
-        "description": "Section header for data and chat clearing actions."
-    },
-    "settingsData": "Data",
-    "@settingsClearChat": {
-        "description": "Clear-chat confirmation dialog title."
-    },
-    "settingsClearChat": "Clear Chat",
-    "@settingsClearChatMessage": {
-        "description": "Clear-chat confirmation dialog body."
-    },
-    "settingsClearChatMessage": "Delete all messages? This cannot be undone.",
-    "@settingsLiteTier": {
-        "description": "Tier label for the Lite tier."
-    },
-    "settingsLiteTier": "Lite Tier",
-    "@settingsStandardTier": {
-        "description": "Tier label for the Standard tier."
-    },
-    "settingsStandardTier": "Standard Tier",
-    "@settingsDownloadModel": {
-        "description": "Primary action label for downloading a model."
-    },
-    "settingsDownloadModel": "Download Model",
-    "@settingsDeleteModel": {
-        "description": "Primary action label for deleting a model."
-    },
-    "settingsDeleteModel": "Delete Model",
-    "@settingsDeleteModelInUse": {
-        "description": "Dialog title shown when deleting the active model."
-    },
-    "settingsDeleteModelInUse": "Model in use",
-    "@settingsSwitchModelTier": {
-        "description": "Dialog title for switching the model tier."
-    },
-    "settingsSwitchModelTier": "Switch Model Tier",
-    "@settingsSwitchConfirmation": {
-        "description": "Body of the switch-tier confirmation dialog."
-    },
-    "settingsSwitchConfirmation": "Switch from {currentTier} to {newTier}? This will delete the {currentTier} model ({currentSize}) and download the {newTier} model ({newSize}). You'll need to wait for the download.",
-    "@settingsResourceWarning": {
-        "description": "Dialog title of the resource warning."
-    },
-    "settingsResourceWarning": "Resource Warning",
-    "@settingsResourceWarningMessage": {
-        "description": "Body of the resource warning dialog."
-    },
-    "settingsResourceWarningMessage": "Standard tier requires 4 GB+ RAM and 5 GB+ free storage. Your device may not meet these requirements. Continue anyway?",
-    "@settingsRetryDownload": {
-        "description": "Retry action label for download failures."
-    },
-    "settingsRetryDownload": "Retry",
-    "@settingsModelReady": {
-        "description": "Status line shown when the model is ready."
-    },
-    "settingsModelReady": "Model ready",
-    "@settingsModelNotDownloaded": {
-        "description": "Status line shown when no model is downloaded."
-    },
-    "settingsModelNotDownloaded": "Model Not Downloaded",
-    "@settingsDownloadingModel": {
-        "description": "Status line shown while a model is downloading."
-    },
-    "settingsDownloadingModel": "Downloading {tier} model... {progress}%",
-    "@settingsDownloadFailed": {
-        "description": "Status line shown when a download failed."
-    },
-    "settingsDownloadFailed": "Download failed"
+    "@@locale":  "en",
+    "@appTitle":  {
+                      "description":  "Application title."
+                  },
+    "appTitle":  "BeSmart",
+    "@appStartupLoading":  {
+                               "description":  "Shown while the model is being loaded at startup."
+                           },
+    "appStartupLoading":  "Getting BeSmart ready…",
+    "@appStartupSlowLoad":  {
+                                "description":  "Shown when the startup load exceeds the slow threshold."
+                            },
+    "appStartupSlowLoad":  "Taking longer than usual",
+    "@appStartupRetry":  {
+                             "description":  "Retry action for the startup slow-load hint."
+                         },
+    "appStartupRetry":  "Retry",
+    "@chatGreetingMorning":  {
+                                 "description":  "Chat greeting for hours before noon."
+                             },
+    "chatGreetingMorning":  "Good morning",
+    "@chatGreetingAfternoon":  {
+                                   "description":  "Chat greeting for afternoon hours."
+                               },
+    "chatGreetingAfternoon":  "Good afternoon",
+    "@chatGreetingEvening":  {
+                                 "description":  "Chat greeting for evening hours."
+                             },
+    "chatGreetingEvening":  "Good evening",
+    "@chatHowCanIHelp":  {
+                             "description":  "Empty-state question shown before the first message."
+                         },
+    "chatHowCanIHelp":  "How can I help you study today?",
+    "@chatThinking":  {
+                          "description":  "Input placeholder while a generation is streaming."
+                      },
+    "chatThinking":  "BeSmart is thinking...",
+    "@chatAskAnything":  {
+                             "description":  "Input placeholder before any generation."
+                         },
+    "chatAskAnything":  "Ask anything...",
+    "@chatStopGenerating":  {
+                                "description":  "Stop button label while generating."
+                            },
+    "chatStopGenerating":  "Stop generating",
+    "@chatClearAll":  {
+                          "description":  "Menu label that clears the whole conversation."
+                      },
+    "chatClearAll":  "Clear all",
+    "@chatNewChat":  {
+                         "description":  "Menu label that starts a new conversation."
+                     },
+    "chatNewChat":  "New Chat",
+    "@chatOpenSettings":  {
+                              "description":  "Menu label that opens the settings screen."
+                          },
+    "chatOpenSettings":  "Open Settings",
+    "@chatClearChat":  {
+                           "description":  "Clear-chat confirmation dialog title."
+                       },
+    "chatClearChat":  "Clear Chat",
+    "@chatClearChatMessage":  {
+                                  "description":  "Clear-chat confirmation dialog body."
+                              },
+    "chatClearChatMessage":  "Delete all messages? This cannot be undone.",
+    "@chatCancel":  {
+                        "description":  "Cancel label used across dialogs and actions."
+                    },
+    "chatCancel":  "Cancel",
+    "@chatClear":  {
+                       "description":  "Clear-chat confirmation confirm button label."
+                   },
+    "chatClear":  "Clear",
+    "@chatDelete":  {
+                        "description":  "Delete action label (message list / dialogs)."
+                    },
+    "chatDelete":  "Delete",
+    "@chatVoiceComingSoon":  {
+                                 "description":  "Snackbar text for the voice input entry."
+                             },
+    "chatVoiceComingSoon":  "Voice input coming soon",
+    "@chatAttachmentComingSoon":  {
+                                      "description":  "Snackbar text for an unsupported attachment type.",
+                                      "placeholders":  {
+                                                           "type":  {
+
+                                                                    }
+                                                       }
+                                  },
+    "chatAttachmentComingSoon":  "{type} attachment coming soon",
+    "@chatNoRecentAttachments":  {
+                                     "description":  "Empty-state copy when the user has no saved attachments."
+                                 },
+    "chatNoRecentAttachments":  "No recent attachments",
+    "@chatSuggestionExplainConcept":  {
+                                          "description":  "Suggestion chip label that asks for an explanation."
+                                      },
+    "chatSuggestionExplainConcept":  "Explain a concept",
+    "@chatSuggestionExplainPrompt":  {
+                                         "description":  "Prompt sent by the explain suggestion chip."
+                                     },
+    "chatSuggestionExplainPrompt":  "Explain the concept of ",
+    "@chatSuggestionSummarize":  {
+                                     "description":  "Suggestion chip label that asks for a summary."
+                                 },
+    "chatSuggestionSummarize":  "Summarize this text",
+    "@chatSuggestionSummarizePrompt":  {
+                                           "description":  "Prompt sent by the summarize suggestion chip."
+                                       },
+    "chatSuggestionSummarizePrompt":  "Summarize the following: ",
+    "@chatSuggestionQuiz":  {
+                                "description":  "Suggestion chip label that asks for quizzing."
+                            },
+    "chatSuggestionQuiz":  "Quiz me on a topic",
+    "@chatSuggestionQuizPrompt":  {
+                                      "description":  "Prompt sent by the quiz suggestion chip."
+                                  },
+    "chatSuggestionQuizPrompt":  "Quiz me on the topic of ",
+    "@chatSuggestionHelpWriteEssay":  {
+                                          "description":  "Suggestion chip label that asks for an essay."
+                                      },
+    "chatSuggestionHelpWriteEssay":  "Help me write an essay",
+    "@chatSuggestionHelpWriteEssayPrompt":  {
+                                                "description":  "Prompt sent by the essay suggestion chip."
+                                            },
+    "chatSuggestionHelpWriteEssayPrompt":  "Help me write an essay about ",
+    "@chatMessageLabel":  {
+                              "description":  "Label of the user message header."
+                          },
+    "chatMessageLabel":  "Message",
+    "@chatEditMessage":  {
+                             "description":  "Edit action label on a chat message."
+                         },
+    "chatEditMessage":  "Edit",
+    "@chatDeleteMessage":  {
+                               "description":  "Delete-message confirmation dialog title."
+                           },
+    "chatDeleteMessage":  "Delete message?",
+    "@chatDeleteMessageContent":  {
+                                      "description":  "Delete-message confirmation dialog body."
+                                  },
+    "chatDeleteMessageContent":  "This cannot be undone.",
+    "@chatRegenerate":  {
+                            "description":  "Regenerate action label on a chat message."
+                        },
+    "chatRegenerate":  "Regenerate",
+    "@chatCopy":  {
+                      "description":  "Copy action label on a chat message."
+                  },
+    "chatCopy":  "Copy",
+    "@chatCopiedToClipboard":  {
+                                   "description":  "Snackbar text after copying a chat message."
+                               },
+    "chatCopiedToClipboard":  "Copied to clipboard",
+    "@chatNoProblem":  {
+                           "description":  "Fallback short reply used when the user greets with a soft phrase."
+                       },
+    "chatNoProblem":  "No problem!",
+    "@chatModelError":  {
+                            "description":  "Chat banner title while the model entered an error state."
+                        },
+    "chatModelError":  "Model Error",
+    "@chatModelNotDownloaded":  {
+                                    "description":  "Chat banner title while no model is installed."
+                                },
+    "chatModelNotDownloaded":  "Model Not Downloaded",
+    "@chatModelErrorMessage":  {
+                                   "description":  "Body of the chat model-error dialog."
+                               },
+    "chatModelErrorMessage":  "The AI model failed to load. Try reloading or re-downloading it.",
+    "@chatModelNotDownloadedMessage":  {
+                                           "description":  "Body of the chat model-not-downloaded dialog."
+                                       },
+    "chatModelNotDownloadedMessage":  "Download the AI model to get real AI responses. Works fully offline after download.",
+    "@chatReloadModel":  {
+                             "description":  "Dialog action that reloads the failed model."
+                         },
+    "chatReloadModel":  "Reload Model",
+    "@chatDownloadModel":  {
+                               "description":  "Dialog action that opens the download screen."
+                           },
+    "chatDownloadModel":  "Download Model",
+    "@chatModelDownloading":  {
+                                  "description":  "Chat status line while a model download is running.",
+                                  "placeholders":  {
+                                                       "tier":  {
+
+                                                                },
+                                                       "progress":  {
+
+                                                                    }
+                                                   }
+                              },
+    "chatModelDownloading":  "Downloading {tier} model... {progress}%",
+    "@chatModelReady":  {
+                            "description":  "Chat status line shown when the model is ready.",
+                            "placeholders":  {
+                                                 "modelName":  {
+
+                                                               }
+                                             }
+                        },
+    "chatModelReady":  "{modelName} ready",
+    "@chatModelErrorAction":  {
+                                  "description":  "Primary action of the chat model-error banner."
+                              },
+    "chatModelErrorAction":  "Fix",
+    "@chatModelDownloadAction":  {
+                                     "description":  "Primary action of the chat model-not-downloaded banner."
+                                 },
+    "chatModelDownloadAction":  "Download",
+    "@downloadCancel":  {
+                            "description":  "Cancel label for download actions."
+                        },
+    "downloadCancel":  "Cancel",
+    "@downloadCancelDownload":  {
+                                    "description":  "Download cancel confirmation dialog title."
+                                },
+    "downloadCancelDownload":  "Cancel download?",
+    "@downloadCancelDownloadMessage":  {
+                                           "description":  "Body of the download cancel confirmation dialog."
+                                       },
+    "downloadCancelDownloadMessage":  "The download will be cancelled and you can retry later.",
+    "@downloadKeepDownloading":  {
+                                     "description":  "Confirm button of the download cancel dialog."
+                                 },
+    "downloadKeepDownloading":  "Keep downloading",
+    "@downloadRetryButton":  {
+                                 "description":  "Retry action label for failed downloads."
+                             },
+    "downloadRetryButton":  "Retry",
+    "@downloadVerifyExisting":  {
+                                    "description":  "Verify-existing-file action label."
+                                },
+    "downloadVerifyExisting":  "Verify existing file",
+    "@downloadSettingUp":  {
+                               "description":  "Download screen status while the model is being set up."
+                           },
+    "downloadSettingUp":  "Setting up BeSmart",
+    "@downloadPreparingModel":  {
+                                    "description":  "Download screen status while the model is preparing."
+                                },
+    "downloadPreparingModel":  "Preparing your AI model...\nMake sure you\u0027re connected to good WiFi.",
+    "@downloadLargeDownload":  {
+                                   "description":  "Warning about large downloads, with the human readable size passed in.",
+                                   "placeholders":  {
+                                                        "size":  {
+
+                                                                 }
+                                                    }
+                               },
+    "downloadLargeDownload":  "Large download (~{size}). WiFi strongly recommended.",
+    "@downloadVerifying":  {
+                               "description":  "Download screen status while verifying the installed file."
+                           },
+    "downloadVerifying":  "Verifying the installed model...\nThis checks the file already on your phone.",
+    "@downloadLoadFailed":  {
+                                "description":  "Message for a download whose result could not be loaded."
+                            },
+    "downloadLoadFailed":  "Model downloaded but could not be loaded.\nYour device may not have enough memory.",
+    "@downloadIntegrityFailed":  {
+                                     "description":  "Message for a failed model integrity check."
+                                 },
+    "downloadIntegrityFailed":  "The installed model failed its integrity check.\nTap Retry to download a clean copy.",
+    "@downloadInterrupted":  {
+                                 "description":  "Message for an interrupted download."
+                             },
+    "downloadInterrupted":  "Download interrupted.\nTap Retry to try again.",
+    "@downloadPleaseWait":  {
+                                "description":  "Status line shown while a download is in progress."
+                            },
+    "downloadPleaseWait":  "Please wait, BeSmart is getting ready.\nMake sure you are connected to good WiFi.",
+    "@downloadCancelVerification":  {
+                                        "description":  "Cancel action label for the verification step."
+                                    },
+    "downloadCancelVerification":  "Cancel verification",
+    "@downloadProgressSize": { "description": "Received and total download sizes.", "placeholders": { "received": {}, "total": {} } },
+    "downloadProgressSize": "{received} / {total}",
+    "@downloadProgressPercent": { "description": "Download progress percentage.", "placeholders": { "percent": {} } },
+    "downloadProgressPercent": "{percent}%",
+    "@chatTitle":  {
+                       "description":  "App bar title of the chat screen."
+                   },
+    "chatTitle":  "Study with BeSmart",
+    "@chatMenu":  {
+                      "description":  "Menu section header of the chat bottom sheet."
+                  },
+    "chatMenu":  "Menu",
+    "@chatMenuSettings":  {
+                              "description":  "Menu entry that opens the settings screen."
+                          },
+    "chatMenuSettings":  "Settings",
+    "@chatComingSoon":  {
+                            "description":  "Coming soon badge for an unavailable attach option."
+                        },
+    "chatComingSoon":  "Coming soon",
+    "@chatAddToChat":  {
+                           "description":  "Title of the attach sheet."
+                       },
+    "chatAddToChat":  "Add to chat",
+    "@chatRecent":  {
+                        "description":  "Section header for recent attachments."
+                    },
+    "chatRecent":  "Recent",
+    "@chatModelErrorHint":  {
+                                "description":  "Chat model-error banner line."
+                            },
+    "chatModelErrorHint":  "Model error — tap to fix",
+    "@chatModelNotDownloadedHint":  {
+                                        "description":  "Chat model-not-downloaded banner line."
+                                    },
+    "chatModelNotDownloadedHint":  "Model not downloaded — need AI?",
+    "@chatAttachmentPhoto":  {
+                                 "description":  "Attach tile label for photos."
+                             },
+    "chatAttachmentPhoto":  "Photo",
+    "@chatAttachmentPhotoHint":  {
+                                     "description":  "Attach tile description for photos."
+                                 },
+    "chatAttachmentPhotoHint":  "Choose from gallery",
+    "@chatAttachmentCamera":  {
+                                  "description":  "Attach tile label for the camera."
+                              },
+    "chatAttachmentCamera":  "Camera",
+    "@chatAttachmentCameraHint":  {
+                                      "description":  "Attach tile description for the camera."
+                                  },
+    "chatAttachmentCameraHint":  "Take a photo",
+    "@chatAttachmentFile":  {
+                                "description":  "Attach tile label for files."
+                            },
+    "chatAttachmentFile":  "File",
+    "@chatAttachmentFileHint":  {
+                                    "description":  "Attach tile description for files."
+                                },
+    "chatAttachmentFileHint":  "Attach a document",
+    "@chatAttachmentVoice":  {
+                                 "description":  "Attach tile label for voice."
+                             },
+    "chatAttachmentVoice":  "Voice",
+    "@chatAttachmentVoiceHint":  {
+                                     "description":  "Attach tile description for voice."
+                                 },
+    "chatAttachmentVoiceHint":  "Record voice message",
+    "@onboardingWorksOffline":  {
+                                    "description":  "Title of the onboarding page about offline mode."
+                                },
+    "onboardingWorksOffline":  "Works Offline",
+    "@onboardingNoInternet":  {
+                                  "description":  "Body of the offline mode page."
+                              },
+    "onboardingNoInternet":  "No internet? No problem.",
+    "@onboardingNoProblem":  {
+                                 "description":  "Body of the offline mode page."
+                             },
+    "onboardingNoProblem":  "No internet? No problem.\nBeSmart runs entirely on your phone.\nNo data charges, no tracking.",
+    "@onboardingDataStaysPrivate":  {
+                                        "description":  "Title of the privacy page."
+                                    },
+    "onboardingDataStaysPrivate":  "Your Data Stays Private",
+    "@onboardingAllAIProcessing":  {
+                                       "description":  "Body of the privacy page."
+                                   },
+    "onboardingAllAIProcessing":  "All AI processing happens on-device.\nNothing leaves your phone.\nNo account needed — just download and go.",
+    "@onboardingChooseModel":  {
+                                   "description":  "Title of the model choice page."
+                               },
+    "onboardingChooseModel":  "Choose Your Model",
+    "@onboardingNext":  {
+                            "description":  "Next button label on the onboarding carousel."
+                        },
+    "onboardingNext":  "Next",
+    "@onboardingContinueButton":  {
+                                      "description":  "Continue button label on the onboarding carousel."
+                                  },
+    "onboardingContinueButton":  "Continue",
+    "@onboardingPickModelSize":  {
+                                     "description":  "Subtitle of the model choice page."
+                                 },
+    "onboardingPickModelSize":  "Pick the size that fits your phone",
+    "@onboardingRecommended":  {
+                                   "description":  "Recommended badge for a tier card."
+                               },
+    "onboardingRecommended":  "Recommended",
+    "@onboardingLiteDescription":  {
+                                       "description":  "Description of the Lite tier card."
+                                   },
+    "onboardingLiteDescription":  "BeSmart Lite — Fast, lightweight",
+    "@onboardingLiteTier": { "description": "Tier name in the Lite model choice card." },
+    "onboardingLiteTier": "Lite Tier",
+    "@onboardingStandardTier": { "description": "Tier name in the Standard model choice card." },
+    "onboardingStandardTier": "Standard Tier",
+    "@onboardingModelSize": { "description": "Model name and display size in onboarding.", "placeholders": { "modelName": {}, "size": {} } },
+    "onboardingModelSize": "{modelName} • {size}",
+    "@onboardingStandardDescription":  {
+                                           "description":  "Description of the Standard tier card."
+                                       },
+    "onboardingStandardDescription":  "BeSmart Standard — Smarter, better reasoning",
+    "@onboardingLiteRam":  {
+                               "description":  "RAM requirement line for the Lite tier."
+                           },
+    "onboardingLiteRam":  "3 GB+ RAM",
+    "@onboardingStandardRam":  {
+                                   "description":  "RAM requirement line for the Standard tier."
+                               },
+    "onboardingStandardRam":  "4 GB+ RAM",
+    "@onboardingLiteStorage":  {
+                                   "description":  "Storage requirement line for the Lite tier."
+                               },
+    "onboardingLiteStorage":  "1.5 GB+ storage",
+    "@onboardingStandardStorage":  {
+                                       "description":  "Storage requirement line for the Standard tier."
+                                   },
+    "onboardingStandardStorage":  "5 GB+ storage",
+    "@onboardingStandardRequires":  {
+                                        "description":  "Warning line for the Standard tier requirement."
+                                    },
+    "onboardingStandardRequires":  "Standard tier requires 4 GB+ RAM and 5 GB+ storage.",
+    "@settingsLanguage":  {
+                              "description":  "Section header for the language settings."
+                          },
+    "settingsLanguage":  "Language",
+    "@settingsTitle":  {
+                           "description":  "Settings screen title."
+                       },
+    "settingsTitle":  "Settings",
+    "@settingsDebugInfo":  {
+                               "description":  "Debug information section heading."
+                           },
+    "settingsDebugInfo":  "Debug Info",
+    "@settingsDebugActiveTier": { "description": "Label for the active tier in debug details." },
+    "settingsDebugActiveTier": "Active Tier",
+    "@settingsDebugModelPath": { "description": "Label for the model path in debug details." },
+    "settingsDebugModelPath": "Model Path",
+    "@settingsDebugFileExists": { "description": "Label for model file presence in debug details." },
+    "settingsDebugFileExists": "File Exists",
+    "@settingsDebugFileSize": { "description": "Label for the file size in debug details." },
+    "settingsDebugFileSize": "File Size",
+    "@settingsDebugExpectedSize": { "description": "Label for the expected file size in debug details." },
+    "settingsDebugExpectedSize": "Expected Size",
+    "@settingsDebugSizeValue": { "description": "File size and formatted size value in debug details.", "placeholders": { "bytes": {}, "size": {} } },
+    "settingsDebugSizeValue": "{bytes} bytes ({size})",
+    "@settingsDebugMatchesSize": { "description": "Label for the model size check in debug details." },
+    "settingsDebugMatchesSize": "Matches Size",
+    "@settingsDebugRow": { "description": "Formats one debug detail row.", "placeholders": { "label": {}, "value": {} } },
+    "settingsDebugRow": "{label}: {value}",
+    "@settingsVersion":  {
+                             "description":  "Displayed application version."
+                         },
+    "settingsVersion":  "BeSmart v1.0.0",
+    "@settingsLite":  {
+                          "description":  "Lite model name."
+                      },
+    "settingsLite":  "Lite",
+    "@settingsStandard":  {
+                              "description":  "Standard model name."
+                          },
+    "settingsStandard":  "Standard",
+    "@settingsLiteRam":  {
+                             "description":  "RAM requirement for Lite."
+                         },
+    "settingsLiteRam":  "3 GB+ RAM",
+    "@settingsStandardRam":  {
+                                 "description":  "RAM requirement for Standard."
+                             },
+    "settingsStandardRam":  "4 GB+ RAM",
+    "@settingsLiteStorage":  {
+                                 "description":  "Storage requirement for Lite."
+                             },
+    "settingsLiteStorage":  "1.5 GB+ storage",
+    "@settingsStandardStorage":  {
+                                     "description":  "Storage requirement for Standard."
+                                 },
+    "settingsStandardStorage":  "5 GB+ storage",
+    "@settingsActive":  {
+                            "description":  "Badge on the selected active model."
+                        },
+    "settingsActive":  "Active",
+    "@settingsModelSize":  {
+                               "description":  "Model name and display size on a tier card.",
+                               "placeholders":  {
+                                                    "modelName":  {
+
+                                                                  },
+                                                    "size":  {
+
+                                                             }
+                                                }
+                           },
+    "settingsModelSize":  "{modelName} • {size}",
+    "@settingsLiteDescription":  {
+                                     "description":  "Description of the Lite tier."
+                                 },
+    "settingsLiteDescription":  "BeSmart Lite — Fast, lightweight",
+    "@settingsStandardDescription":  {
+                                         "description":  "Description of the Standard tier."
+                                     },
+    "settingsStandardDescription":  "BeSmart Standard — Smarter, better reasoning",
+    "@settingsCleanDownloadRequired":  {
+                                           "description":  "Status for an unverified model."
+                                       },
+    "settingsCleanDownloadRequired":  "Model needs a clean download",
+    "@settingsSwitchAction":  {
+                                  "description":  "Confirm model tier switch action."
+                              },
+    "settingsSwitchAction":  "Switch",
+    "@settingsWaitForAnswer":  {
+                                   "description":  "Message shown when switching is refused during generation."
+                               },
+    "settingsWaitForAnswer":  "Wait for the current answer to finish, then switch tiers.",
+    "@commonOK":  {
+                      "description":  "Generic dialog confirmation action."
+                  },
+    "commonOK":  "OK",
+    "@settingsDeleteModelConfirmation":  {
+                                             "description":  "Confirmation message before deleting a model.",
+                                             "placeholders":  {
+                                                                  "tier":  {
+
+                                                                           }
+                                                              }
+                                         },
+    "settingsDeleteModelConfirmation":  "Remove the downloaded {tier} model? You will need to download it again before chatting.",
+    "@settingsDeleteFailed":  {
+                                  "description":  "Title shown when model deletion fails."
+                              },
+    "settingsDeleteFailed":  "Delete failed",
+    "@settingsDeleteFailedMessage":  {
+                                         "description":  "Message listing files that could not be deleted.",
+                                         "placeholders":  {
+                                                              "files":  {
+
+                                                                        }
+                                                          }
+                                     },
+    "settingsDeleteFailedMessage":  "These files could not be removed:\n{files}",
+    "@settingsDeleteModelBusyMessage":  {
+                                            "description":  "Message shown when the active model cannot be deleted."
+                                        },
+    "settingsDeleteModelBusyMessage":  "This model is currently in use. Wait for the current answer to finish, or switch tiers before deleting it.",
+    "@settingsEnglish":  {
+                             "description":  "Label of the English language radio tile."
+                         },
+    "settingsEnglish":  "English",
+    "@settingsFrench":  {
+                            "description":  "Label of the French language radio tile."
+                        },
+    "settingsFrench":  "Français",
+    "@settingsModelTier":  {
+                               "description":  "Section header for the model tier selector."
+                           },
+    "settingsModelTier":  "Model Tier",
+    "@settingsModelManagement":  {
+                                     "description":  "Section header for the model management actions."
+                                 },
+    "settingsModelManagement":  "Model Management",
+    "@settingsData":  {
+                          "description":  "Section header for data and chat clearing actions."
+                      },
+    "settingsData":  "Data",
+    "@settingsClearChat":  {
+                               "description":  "Clear-chat confirmation dialog title."
+                           },
+    "settingsClearChat":  "Clear Chat",
+    "@settingsClearChatMessage":  {
+                                      "description":  "Clear-chat confirmation dialog body."
+                                  },
+    "settingsClearChatMessage":  "Delete all messages? This cannot be undone.",
+    "@settingsLiteTier":  {
+                              "description":  "Tier label for the Lite tier."
+                          },
+    "settingsLiteTier":  "Lite Tier",
+    "@settingsStandardTier":  {
+                                  "description":  "Tier label for the Standard tier."
+                              },
+    "settingsStandardTier":  "Standard Tier",
+    "@settingsDownloadModel":  {
+                                   "description":  "Primary action label for downloading a model."
+                               },
+    "settingsDownloadModel":  "Download Model",
+    "@settingsDeleteModel":  {
+                                 "description":  "Primary action label for deleting a model."
+                             },
+    "settingsDeleteModel":  "Delete Model",
+    "@settingsDeleteModelInUse":  {
+                                      "description":  "Dialog title shown when deleting the active model."
+                                  },
+    "settingsDeleteModelInUse":  "Model in use",
+    "@settingsSwitchModelTier":  {
+                                     "description":  "Dialog title for switching the model tier."
+                                 },
+    "settingsSwitchModelTier":  "Switch Model Tier",
+    "@settingsSwitchConfirmation":  {
+                                        "description":  "Body of the switch-tier confirmation dialog.",
+                                        "placeholders":  {
+                                                             "currentTier":  {
+
+                                                                             },
+                                                             "newTier":  {
+
+                                                                         },
+                                                             "currentSize":  {
+
+                                                                             },
+                                                             "newSize":  {
+
+                                                                         }
+                                                         }
+                                    },
+    "settingsSwitchConfirmation":  "Switch from {currentTier} to {newTier}? This will delete the {currentTier} model ({currentSize}) and download the {newTier} model ({newSize}). You\u0027ll need to wait for the download.",
+    "@settingsResourceWarning":  {
+                                     "description":  "Dialog title of the resource warning."
+                                 },
+    "settingsResourceWarning":  "Resource Warning",
+    "@settingsResourceWarningMessage":  {
+                                            "description":  "Body of the resource warning dialog."
+                                        },
+    "settingsResourceWarningMessage":  "Standard tier requires 4 GB+ RAM and 5 GB+ free storage. Your device may not meet these requirements. Continue anyway?",
+    "@settingsRetryDownload":  {
+                                   "description":  "Retry action label for download failures."
+                               },
+    "settingsRetryDownload":  "Retry",
+    "@settingsModelReady":  {
+                                "description":  "Status line shown when the model is ready.",
+                                "placeholders":  {
+                                                     "tier":  {
+
+                                                              }
+                                                 }
+                            },
+    "settingsModelReady":  "{tier} model ready",
+    "@settingsModelNotDownloaded":  {
+                                        "description":  "Status line shown when no model is downloaded.",
+                                        "placeholders":  {
+                                                             "tier":  {
+
+                                                                      }
+                                                         }
+                                    },
+    "settingsModelNotDownloaded":  "{tier} model not downloaded",
+    "@settingsDownloadingModel":  {
+                                      "description":  "Status line shown while a model is downloading.",
+                                      "placeholders":  {
+                                                           "tier":  {
+
+                                                                    },
+                                                           "progress":  {
+
+                                                                        }
+                                                       }
+                                  },
+    "settingsDownloadingModel":  "Downloading {tier} model... {progress}%",
+    "@settingsDownloadFailed":  {
+                                    "description":  "Status line shown when a download failed."
+                                },
+    "settingsDownloadFailed":  "Download failed"
 }
