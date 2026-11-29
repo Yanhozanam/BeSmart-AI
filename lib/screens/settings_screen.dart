@@ -8,6 +8,7 @@ import '../providers/model_provider.dart';
 import '../services/model_service.dart';
 import '../services/device_info.dart';
 import '../services/storage_service.dart';
+import '../l10n/app_localizations.dart';
 import '../theme/app_colors.dart';
 import '../utils/size_formatter.dart';
 import 'download_screen.dart';
@@ -34,6 +35,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final StorageService _storage;
   late String _language;
   late ModelTier _selectedTier;
+  ModelTier? _debugInfoTier;
+  Future<Map<String, String>>? _debugInfoFuture;
 
   @override
   void initState() {
@@ -45,17 +48,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: AppColors.background,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+          icon: const Icon(Icons.arrow_back_rounded,
+              color: AppColors.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Settings',
+        title: Text(
+          l10n.settingsTitle,
           style: TextStyle(
             color: AppColors.textPrimary,
             fontSize: 18,
@@ -65,39 +70,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       body: Consumer<ModelProvider>(
         builder: (context, modelProvider, _) {
+          if (_debugInfoTier != modelProvider.currentTier) {
+            _debugInfoTier = modelProvider.currentTier;
+            _debugInfoFuture = _getDebugInfo(modelProvider.currentTier);
+          }
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
               _buildSection(
                 context,
-                'Language',
+                l10n.settingsLanguage,
                 Icons.language_rounded,
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildRadioTile('English', 'en'),
-                    _buildRadioTile('Français', 'fr'),
+                    _buildRadioTile(l10n.settingsEnglish, 'en'),
+                    _buildRadioTile(l10n.settingsFrench, 'fr'),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
               _buildSection(
                 context,
-                'Model Tier',
+                l10n.settingsModelTier,
                 Icons.memory_rounded,
                 _buildTierOptions(modelProvider),
               ),
               const SizedBox(height: 16),
               _buildSection(
                 context,
-                'Model Management',
+                l10n.settingsModelManagement,
                 Icons.download_rounded,
                 _buildModelManagement(modelProvider),
               ),
               const SizedBox(height: 16),
               _buildSection(
                 context,
-                'Data',
+                l10n.settingsData,
                 Icons.delete_outline_rounded,
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -105,15 +114,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     width: double.infinity,
                     child: OutlinedButton.icon(
                       onPressed: _onClearChat,
-                      icon: const Icon(Icons.delete_rounded, color: AppColors.errorText, size: 20),
-                      label: const Text(
-                        'Clear Chat',
-                        style: TextStyle(color: AppColors.errorText, fontSize: 15),
+                      icon: const Icon(Icons.delete_rounded,
+                          color: AppColors.errorText, size: 20),
+                      label: Text(
+                        l10n.settingsClearChat,
+                        style:
+                            TextStyle(color: AppColors.errorText, fontSize: 15),
                       ),
                       style: OutlinedButton.styleFrom(
                         side: const BorderSide(color: AppColors.errorText),
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ),
@@ -122,39 +134,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 16),
               _buildSection(
                 context,
-                'Debug Info',
+                l10n.settingsDebugInfo,
                 Icons.bug_report_rounded,
                 FutureBuilder<Map<String, String>>(
-                  future: _getDebugInfo(modelProvider.currentTier),
+                  future: _debugInfoFuture,
                   builder: (context, snapshot) {
                     if (!snapshot.hasData) {
                       return const SizedBox(
                         height: 20,
-                        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                        child: Center(
+                            child: CircularProgressIndicator(strokeWidth: 2)),
                       );
                     }
                     final data = snapshot.data!;
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: data.entries.map((e) => Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Text(
-                          '${e.key}: ${e.value}',
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 12,
-                            fontFamily: 'monospace',
-                          ),
-                        ),
-                      )).toList(),
+                      children: data.entries
+                          .map((e) => Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 2),
+                                child: Text(
+                                  AppLocalizations.of(context)!
+                                      .settingsDebugRow(e.key, e.value),
+                                  style: const TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 12,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ))
+                          .toList(),
                     );
                   },
                 ),
               ),
               const SizedBox(height: 32),
-              const Center(
+              Center(
                 child: Text(
-                  'BeSmart v1.0.0',
+                  l10n.settingsVersion,
                   style: TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 13,
@@ -180,13 +197,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildTierTile(ModelTier tier, ModelProvider provider) {
+    final l10n = AppLocalizations.of(context)!;
     final isSelected = _selectedTier == tier;
-    final tierName = tier == ModelTier.lite ? 'Lite' : 'Standard';
-    final modelName = tier == ModelTier.lite ? ModelConfig.liteModelName : ModelConfig.stdModelName;
+    final modelName = tier == ModelTier.lite
+        ? ModelConfig.liteModelName
+        : ModelConfig.stdModelName;
     final size = ModelConfig.displaySizeForTier(tier);
-    final ramReq = tier == ModelTier.lite ? '3 GB+ RAM' : '4 GB+ RAM';
-    final storageReq = tier == ModelTier.lite ? '1.5 GB+ storage' : '5 GB+ storage';
-    final isActive = tier == provider.currentTier && provider.currentModel.status == ModelStatus.ready;
+    final ramReq = tier == ModelTier.lite
+        ? l10n.settingsLiteRam
+        : l10n.settingsStandardRam;
+    final storageReq = tier == ModelTier.lite
+        ? l10n.settingsLiteStorage
+        : l10n.settingsStandardStorage;
+    final isActive = tier == provider.currentTier &&
+        provider.currentModel.status == ModelStatus.ready;
 
     return GestureDetector(
       onTap: () => _onTierChanged(tier, provider.currentTier),
@@ -197,9 +221,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           color: isSelected ? AppColors.primaryDim : AppColors.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected
-                ? AppColors.primary
-                : AppColors.divider,
+            color: isSelected ? AppColors.primary : AppColors.divider,
             width: isSelected ? 2 : 1,
           ),
         ),
@@ -214,7 +236,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
-                tier == ModelTier.lite ? Icons.speed_rounded : Icons.psychology_rounded,
+                tier == ModelTier.lite
+                    ? Icons.speed_rounded
+                    : Icons.psychology_rounded,
                 color: isSelected ? AppColors.primary : AppColors.textSecondary,
                 size: 24,
               ),
@@ -227,7 +251,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Row(
                     children: [
                       Text(
-                        '$tierName Tier',
+                        tier == ModelTier.lite
+                            ? l10n.settingsLiteTier
+                            : l10n.settingsStandardTier,
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -247,8 +273,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             color: AppColors.primary.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(4),
                           ),
-                          child: const Text(
-                            'Active',
+                          child: Text(
+                            l10n.settingsActive,
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
@@ -261,7 +287,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '$modelName • $size',
+                    l10n.settingsModelSize(modelName, size),
                     style: const TextStyle(
                       fontSize: 13,
                       color: AppColors.textSecondary,
@@ -276,34 +302,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Row(
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 4,
                     children: [
-                      Icon(
-                        Icons.memory_rounded,
-                        size: 13,
-                        color: AppColors.textSecondary,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.memory_rounded,
+                              size: 13, color: AppColors.textSecondary),
+                          const SizedBox(width: 4),
+                          Text(ramReq,
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary)),
+                        ],
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        ramReq,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Icon(
-                        Icons.storage_rounded,
-                        size: 13,
-                        color: AppColors.textSecondary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        storageReq,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.storage_rounded,
+                              size: 13, color: AppColors.textSecondary),
+                          const SizedBox(width: 4),
+                          Text(storageReq,
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary)),
+                        ],
                       ),
                     ],
                   ),
@@ -311,7 +336,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             Icon(
-              isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+              isSelected
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
               color: isSelected ? AppColors.primary : AppColors.textSecondary,
               size: 22,
             ),
@@ -322,14 +349,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   String _getTierDescription(ModelTier tier) {
+    final l10n = AppLocalizations.of(context)!;
     if (tier == ModelTier.lite) {
-      return 'BeSmart Lite — Fast, lightweight';
+      return l10n.settingsLiteDescription;
     } else {
-      return 'BeSmart Standard — Smarter, better reasoning';
+      return l10n.settingsStandardDescription;
     }
   }
 
   Widget _buildModelManagement(ModelProvider provider) {
+    final l10n = AppLocalizations.of(context)!;
     final model = provider.currentModel;
     final tier = provider.currentTier;
 
@@ -342,13 +371,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.error_rounded, color: AppColors.errorText, size: 20),
+              const Icon(Icons.error_rounded,
+                  color: AppColors.errorText, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   model.status == ModelStatus.unverified
-                      ? 'Model needs a clean download'
-                      : 'Download failed',
+                      ? l10n.settingsCleanDownloadRequired
+                      : l10n.settingsDownloadFailed,
                   style: const TextStyle(
                     color: AppColors.errorText,
                     fontSize: 15,
@@ -362,15 +392,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: () => provider.download(),
-              icon: const Icon(Icons.refresh_rounded, color: AppColors.primary, size: 20),
-              label: const Text(
-                'Retry',
+              icon: const Icon(Icons.refresh_rounded,
+                  color: AppColors.primary, size: 20),
+              label: Text(
+                l10n.settingsRetryDownload,
                 style: TextStyle(color: AppColors.primary, fontSize: 15),
               ),
               style: OutlinedButton.styleFrom(
                 side: const BorderSide(color: AppColors.primary),
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
               ),
             ),
           ),
@@ -379,7 +411,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     final isReady = model.status == ModelStatus.ready;
-    final tierName = tier == ModelTier.lite ? 'Lite' : 'Standard';
+    final tierName =
+        tier == ModelTier.lite ? l10n.settingsLite : l10n.settingsStandard;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -387,13 +420,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Row(
           children: [
             Icon(
-              isReady ? Icons.check_circle_rounded : Icons.cloud_download_rounded,
+              isReady
+                  ? Icons.check_circle_rounded
+                  : Icons.cloud_download_rounded,
               color: isReady ? AppColors.primary : AppColors.textSecondary,
               size: 20,
             ),
             const SizedBox(width: 8),
             Text(
-              isReady ? '$tierName model ready' : '$tierName model not downloaded',
+              isReady
+                  ? l10n.settingsModelReady(tierName)
+                  : l10n.settingsModelNotDownloaded(tierName),
               style: TextStyle(
                 color: isReady ? AppColors.primary : AppColors.textSecondary,
                 fontSize: 15,
@@ -407,26 +444,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: isReady
               ? OutlinedButton.icon(
                   onPressed: () => _onDeleteModel(tier, provider),
-                  icon: const Icon(Icons.delete_outline_rounded, color: AppColors.errorText, size: 20),
-                  label: const Text(
-                    'Delete Model',
+                  icon: const Icon(Icons.delete_outline_rounded,
+                      color: AppColors.errorText, size: 20),
+                  label: Text(
+                    l10n.settingsDeleteModel,
                     style: TextStyle(color: AppColors.errorText, fontSize: 15),
                   ),
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: AppColors.errorText),
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                 )
               : FilledButton.icon(
                   onPressed: () => provider.download(),
                   icon: const Icon(Icons.download_rounded, size: 20),
-                  label: const Text('Download Model', style: TextStyle(fontSize: 15)),
+                  label: Text(l10n.settingsDownloadModel,
+                      style: const TextStyle(fontSize: 15)),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: AppColors.background,
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
         ),
@@ -442,34 +483,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _onTierChanged(ModelTier tier, ModelTier currentTier) async {
     if (tier == _selectedTier) return;
 
-    final tierName = tier == ModelTier.lite ? 'Lite' : 'Standard';
-    final currentName = currentTier == ModelTier.lite ? 'Lite' : 'Standard';
+    final l10n = AppLocalizations.of(context)!;
+    final tierName =
+        tier == ModelTier.lite ? l10n.settingsLite : l10n.settingsStandard;
+    final currentName = currentTier == ModelTier.lite
+        ? l10n.settingsLite
+        : l10n.settingsStandard;
 
     final flow = context.read<ModelProvider>().switchFlow;
     if (tier == ModelTier.standard &&
-        await flow.needsResourceWarning(tier, detectDevice: widget.detectDevice)) {
+        await flow.needsResourceWarning(tier,
+            detectDevice: widget.detectDevice)) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text(
-            'Resource Warning',
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            l10n.settingsResourceWarning,
             style: TextStyle(color: AppColors.textPrimary),
           ),
-          content: const Text(
-            'Standard tier requires 4 GB+ RAM and 5 GB+ free storage. '
-            'Your device may not meet these requirements. Continue anyway?',
+          content: Text(
+            l10n.settingsResourceWarningMessage,
             style: TextStyle(color: AppColors.textSecondary),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+              child: Text(l10n.chatCancel,
+                  style: const TextStyle(color: AppColors.textSecondary)),
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Continue', style: TextStyle(color: AppColors.primary)),
+              child: Text(l10n.onboardingContinueButton,
+                  style: const TextStyle(color: AppColors.primary)),
             ),
           ],
         ),
@@ -482,24 +530,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Switch Model Tier',
+        title: Text(
+          l10n.settingsSwitchModelTier,
           style: TextStyle(color: AppColors.textPrimary),
         ),
         content: Text(
-          'Switch from $currentName to $tierName? This will delete the $currentName model '
-          '(${ModelConfig.displaySizeForTier(currentTier)}) and download the $tierName model '
-          '(${ModelConfig.displaySizeForTier(tier)}). You\'ll need to wait for the download.',
+          l10n.settingsSwitchConfirmation(
+            ModelConfig.displaySizeForTier(currentTier),
+            currentName,
+            ModelConfig.displaySizeForTier(tier),
+            tierName,
+          ),
           style: const TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+            child: Text(l10n.chatCancel,
+                style: const TextStyle(color: AppColors.textSecondary)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Switch', style: TextStyle(color: AppColors.primary)),
+            child: Text(l10n.settingsSwitchAction,
+                style: const TextStyle(color: AppColors.primary)),
           ),
         ],
       ),
@@ -515,19 +568,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text(
-            'Model in use',
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            l10n.settingsDeleteModelInUse,
             style: TextStyle(color: AppColors.textPrimary),
           ),
-          content: const Text(
-            'Wait for the current answer to finish, then switch tiers.',
+          content: Text(
+            l10n.settingsWaitForAnswer,
             style: TextStyle(color: AppColors.textSecondary),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK', style: TextStyle(color: AppColors.primary)),
+              child: Text(l10n.commonOK,
+                  style: const TextStyle(color: AppColors.primary)),
             ),
           ],
         ),
@@ -551,39 +606,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<Map<String, String>> _getDebugInfo(ModelTier tier) async {
+    final l10n = AppLocalizations.of(context)!;
     final modelPath = await ModelConfig.modelPathForTier(tier);
     final modelFile = File(modelPath);
     final exists = await modelFile.exists();
     final size = exists ? await modelFile.length() : 0;
 
     return {
-      'Active Tier': tier.name,
-      'Model Path': modelPath,
-      'File Exists': exists.toString(),
-      'File Size': '$size bytes (${formatModelSize(size)})',
-      'Expected Size': '${ModelConfig.expectedSizeBytesForTier(tier)} bytes '
-          '(${ModelConfig.displaySizeForTier(tier)})',
-      'Matches Size': (exists && size >= ModelConfig.expectedSizeBytesForTier(tier) - 1024).toString(),
+      l10n.settingsDebugActiveTier: tier.name,
+      l10n.settingsDebugModelPath: modelPath,
+      l10n.settingsDebugFileExists: exists.toString(),
+      l10n.settingsDebugFileSize:
+          l10n.settingsDebugSizeValue(size, formatModelSize(size)),
+      l10n.settingsDebugExpectedSize: l10n.settingsDebugSizeValue(
+        ModelConfig.expectedSizeBytesForTier(tier),
+        ModelConfig.displaySizeForTier(tier),
+      ),
+      l10n.settingsDebugMatchesSize:
+          (exists && size >= ModelConfig.expectedSizeBytesForTier(tier) - 1024)
+              .toString(),
     };
   }
 
   void _onDeleteModel(ModelTier tier, ModelProvider provider) {
-    final tierName = tier == ModelTier.lite ? 'Lite' : 'Standard';
+    final l10n = AppLocalizations.of(context)!;
+    final tierName =
+        tier == ModelTier.lite ? l10n.settingsLite : l10n.settingsStandard;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Model', style: TextStyle(color: AppColors.textPrimary)),
+        title: Text(l10n.settingsDeleteModel,
+            style: const TextStyle(color: AppColors.textPrimary)),
         content: Text(
-          'Remove the downloaded $tierName model? You will need to download '
-          'it again before chatting.',
+          l10n.settingsDeleteModelConfirmation(tierName),
           style: const TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+            child: Text(l10n.chatCancel,
+                style: const TextStyle(color: AppColors.textSecondary)),
           ),
           TextButton(
             onPressed: () async {
@@ -598,20 +662,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    title: const Text(
-                      'Delete failed',
+                    title: Text(
+                      l10n.settingsDeleteFailed,
                       style: TextStyle(color: AppColors.textPrimary),
                     ),
                     content: Text(
-                      'These files could not be removed:\n'
-                      '${result.failures.join('\n')}',
+                      l10n.settingsDeleteFailedMessage(
+                          result.failures.join('\n')),
                       style: const TextStyle(color: AppColors.textSecondary),
                     ),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(dialogCtx),
-                        child: const Text(
-                          'OK',
+                        child: Text(
+                          l10n.commonOK,
                           style: TextStyle(color: AppColors.primary),
                         ),
                       ),
@@ -628,20 +692,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    title: const Text(
-                      'Model in use',
+                    title: Text(
+                      l10n.settingsDeleteModelInUse,
                       style: TextStyle(color: AppColors.textPrimary),
                     ),
-                    content: const Text(
-                      'This model is currently in use. Wait for the current '
-                      'answer to finish, or switch tiers before deleting it.',
+                    content: Text(
+                      l10n.settingsDeleteModelBusyMessage,
                       style: TextStyle(color: AppColors.textSecondary),
                     ),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(dialogCtx),
-                        child: const Text(
-                          'OK',
+                        child: Text(
+                          l10n.commonOK,
                           style: TextStyle(color: AppColors.primary),
                         ),
                       ),
@@ -650,7 +713,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 );
               }
             },
-            child: const Text('Delete', style: TextStyle(color: AppColors.errorText)),
+            child: Text(l10n.chatDelete,
+                style: const TextStyle(color: AppColors.errorText)),
           ),
         ],
       ),
@@ -705,7 +769,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Row(
           children: [
             Icon(
-              selected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
+              selected
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_unchecked_rounded,
               color: selected ? AppColors.primary : AppColors.textSecondary,
               size: 20,
             ),
@@ -713,7 +779,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text(
               label,
               style: TextStyle(
-                color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+                color:
+                    selected ? AppColors.textPrimary : AppColors.textSecondary,
                 fontSize: 15,
               ),
             ),
@@ -724,27 +791,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _onClearChat() {
+    final l10n = AppLocalizations.of(context)!;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Clear Chat', style: TextStyle(color: AppColors.textPrimary)),
-        content: const Text(
-          'Delete all messages? This cannot be undone.',
+        title: Text(l10n.settingsClearChat,
+            style: const TextStyle(color: AppColors.textPrimary)),
+        content: Text(
+          l10n.settingsClearChatMessage,
           style: TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+            child: Text(l10n.chatCancel,
+                style: const TextStyle(color: AppColors.textSecondary)),
           ),
           TextButton(
             onPressed: () {
               context.read<ChatProvider>().clearChat();
               Navigator.pop(ctx);
             },
-            child: const Text('Clear', style: TextStyle(color: AppColors.errorText)),
+            child: Text(l10n.chatClear,
+                style: const TextStyle(color: AppColors.errorText)),
           ),
         ],
       ),
