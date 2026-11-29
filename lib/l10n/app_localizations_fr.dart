@@ -143,7 +143,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatDownloadModel => 'Télécharger le modèle';
 
   @override
-  String chatModelDownloading(Object progress, Object tier) {
+  String chatModelDownloading(Object tier, Object progress) {
     return 'Téléchargement du modèle $tier... $progress%';
   }
 
@@ -206,13 +206,23 @@ class AppLocalizationsFr extends AppLocalizations {
   String get downloadCancelVerification => 'Annuler la vérification';
 
   @override
-  String get chatTitle => 'Study with BeSmart';
+  String downloadProgressSize(Object received, Object total) {
+    return '$received / $total';
+  }
+
+  @override
+  String downloadProgressPercent(Object percent) {
+    return '$percent %';
+  }
+
+  @override
+  String get chatTitle => '�tudier avec BeSmart';
 
   @override
   String get chatMenu => 'Menu';
 
   @override
-  String get chatMenuSettings => 'Settings';
+  String get chatMenuSettings => 'Param�tres';
 
   @override
   String get chatComingSoon => 'Bientôt disponible';
@@ -236,19 +246,19 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatAttachmentPhotoHint => 'Choisir dans la galerie';
 
   @override
-  String get chatAttachmentCamera => 'Camera';
+  String get chatAttachmentCamera => 'Appareil photo';
 
   @override
   String get chatAttachmentCameraHint => 'Prendre une photo';
 
   @override
-  String get chatAttachmentFile => 'File';
+  String get chatAttachmentFile => 'Fichier';
 
   @override
   String get chatAttachmentFileHint => 'Joindre un document';
 
   @override
-  String get chatAttachmentVoice => 'Voice';
+  String get chatAttachmentVoice => 'Voix';
 
   @override
   String get chatAttachmentVoiceHint => 'Enregistrer un message vocal';
@@ -287,6 +297,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get onboardingLiteDescription => 'BeSmart Lite — Rapide, léger';
 
   @override
+  String get onboardingLiteTier => 'Niveau Lite';
+
+  @override
+  String get onboardingStandardTier => 'Niveau Standard';
+
+  @override
+  String onboardingModelSize(Object modelName, Object size) {
+    return '$modelName • $size';
+  }
+
+  @override
   String get onboardingStandardDescription => 'BeSmart Standard — Plus intelligent, meilleur raisonnement';
 
   @override
@@ -308,10 +329,107 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsLanguage => 'Langue';
 
   @override
+  String get settingsTitle => 'Paramètres';
+
+  @override
+  String get settingsDebugInfo => 'Infos de débogage';
+
+  @override
+  String get settingsDebugActiveTier => 'Niveau actif';
+
+  @override
+  String get settingsDebugModelPath => 'Chemin du modèle';
+
+  @override
+  String get settingsDebugFileExists => 'Fichier présent';
+
+  @override
+  String get settingsDebugFileSize => 'Taille du fichier';
+
+  @override
+  String get settingsDebugExpectedSize => 'Taille attendue';
+
+  @override
+  String settingsDebugSizeValue(Object bytes, Object size) {
+    return '$bytes octets ($size)';
+  }
+
+  @override
+  String get settingsDebugMatchesSize => 'Taille conforme';
+
+  @override
+  String settingsDebugRow(Object label, Object value) {
+    return '$label : $value';
+  }
+
+  @override
+  String get settingsVersion => 'BeSmart v1.0.0';
+
+  @override
+  String get settingsLite => 'Lite';
+
+  @override
+  String get settingsStandard => 'Standard';
+
+  @override
+  String get settingsLiteRam => 'RAM : 3 Go ou plus';
+
+  @override
+  String get settingsStandardRam => 'RAM : 4 Go ou plus';
+
+  @override
+  String get settingsLiteStorage => 'Stockage : 1,5 Go ou plus';
+
+  @override
+  String get settingsStandardStorage => 'Stockage : 5 Go ou plus';
+
+  @override
+  String get settingsActive => 'Actif';
+
+  @override
+  String settingsModelSize(Object modelName, Object size) {
+    return '$modelName � $size';
+  }
+
+  @override
+  String get settingsLiteDescription => 'BeSmart Lite — Rapide et léger';
+
+  @override
+  String get settingsStandardDescription => 'BeSmart Standard — Plus performant, meilleur raisonnement';
+
+  @override
+  String get settingsCleanDownloadRequired => 'Le modèle doit être téléchargé à nouveau';
+
+  @override
+  String get settingsSwitchAction => 'Changer';
+
+  @override
+  String get settingsWaitForAnswer => 'Attendez la fin de la réponse en cours avant de changer de niveau.';
+
+  @override
+  String get commonOK => 'OK';
+
+  @override
+  String settingsDeleteModelConfirmation(Object tier) {
+    return 'Supprimer le modèle $tier téléchargé ? Vous devrez le télécharger à nouveau avant de discuter.';
+  }
+
+  @override
+  String get settingsDeleteFailed => 'Échec de la suppression';
+
+  @override
+  String settingsDeleteFailedMessage(Object files) {
+    return 'Impossible de supprimer ces fichiers :\n$files';
+  }
+
+  @override
+  String get settingsDeleteModelBusyMessage => 'Ce modèle est en cours d\'utilisation. Attendez la fin de la réponse ou changez de niveau avant de le supprimer.';
+
+  @override
   String get settingsEnglish => 'Anglais';
 
   @override
-  String get settingsFrench => 'Français';
+  String get settingsFrench => 'Fran�ais';
 
   @override
   String get settingsModelTier => 'Niveau de modèle';
@@ -347,7 +465,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsSwitchModelTier => 'Changer de niveau de modèle';
 
   @override
-  String settingsSwitchConfirmation(Object currentSize, Object currentTier, Object newSize, Object newTier) {
+  String settingsSwitchConfirmation(Object currentTier, Object newTier, Object currentSize, Object newSize) {
     return 'Passer de $currentTier à $newTier ? Cela supprimera le modèle $currentTier ($currentSize) et téléchargera le modèle $newTier ($newSize). Vous devrez attendre le téléchargement.';
   }
 
@@ -361,13 +479,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsRetryDownload => 'Réessayer';
 
   @override
-  String get settingsModelReady => 'Modèle prêt';
+  String settingsModelReady(Object tier) {
+    return 'Modèle $tier prêt';
+  }
 
   @override
-  String get settingsModelNotDownloaded => 'Modèle non téléchargé';
+  String settingsModelNotDownloaded(Object tier) {
+    return 'Modèle $tier non téléchargé';
+  }
 
   @override
-  String settingsDownloadingModel(Object progress, Object tier) {
+  String settingsDownloadingModel(Object tier, Object progress) {
     return 'Téléchargement du modèle $tier... $progress%';
   }
 
