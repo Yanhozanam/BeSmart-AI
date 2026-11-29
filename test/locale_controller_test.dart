@@ -76,7 +76,7 @@ void main() {
               home: Scaffold(
                 body: Center(
                   child: Builder(
-                    builder: (context) => Text(AppLocalizations.of(context)!.howCanIHelp),
+                    builder: (context) => Text(AppLocalizations.of(context)!.chatHowCanIHelp),
                   ),
                 ),
               ),

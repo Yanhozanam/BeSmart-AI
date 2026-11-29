@@ -9,86 +9,305 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get activeTier => 'Active';
+  String get appTitle => 'BeSmart';
 
   @override
-  String get addToChat => 'Add to chat';
+  String get appStartupLoading => 'Getting BeSmart ready…';
 
   @override
-  String get askAnything => 'Ask anything...';
+  String get appStartupSlowLoad => 'Taking longer than usual';
 
   @override
-  String get attachCamera => 'Camera';
+  String get appStartupRetry => 'Retry';
 
   @override
-  String get attachDocument => 'Attach document';
+  String get chatGreetingMorning => 'Good morning';
 
   @override
-  String get attachFile => 'File';
+  String get chatGreetingAfternoon => 'Good afternoon';
 
   @override
-  String get attachPhoto => 'Photo';
+  String get chatGreetingEvening => 'Good evening';
 
   @override
-  String get attachVoice => 'Voice';
+  String get chatHowCanIHelp => 'How can I help you study today?';
 
   @override
-  String get clearAll => 'Clear all';
+  String get chatThinking => 'BeSmart is thinking...';
 
   @override
-  String get comingSoon => 'Coming soon';
+  String get chatAskAnything => 'Ask anything...';
 
   @override
-  String get essayPrompt => 'Help me write an essay about ';
+  String get chatStopGenerating => 'Stop generating';
 
   @override
-  String get explainConcept => 'Explain a concept';
+  String get chatClearAll => 'Clear all';
 
   @override
-  String get explainPrompt => 'Explain the concept of ';
+  String get chatNewChat => 'New Chat';
 
   @override
-  String get greetingEvening => 'Good evening';
+  String get chatOpenSettings => 'Open Settings';
 
   @override
-  String get greetingMorning => 'Good morning';
+  String get chatClearChat => 'Clear Chat';
 
   @override
-  String get greetingAfternoon => 'Good afternoon';
+  String get chatClearChatMessage => 'Delete all messages? This cannot be undone.';
 
   @override
-  String get helpWriteEssay => 'Help me write an essay';
+  String get chatCancel => 'Cancel';
 
   @override
-  String get howCanIHelp => 'How can I help you study today?';
+  String get chatClear => 'Clear';
 
   @override
-  String get noRecentAttachments => 'No recent attachments';
+  String get chatDelete => 'Delete';
 
   @override
-  String get quizMe => 'Quiz me on a topic';
+  String get chatVoiceComingSoon => 'Voice input coming soon';
 
   @override
-  String get quizPrompt => 'Quiz me on the topic of ';
+  String chatAttachmentComingSoon(Object type) {
+    return '$type attachment coming soon';
+  }
 
   @override
-  String get recordVoiceMessage => 'Record voice message';
+  String get chatNoRecentAttachments => 'No recent attachments';
 
   @override
-  String get stopGenerating => 'Stop generating';
+  String get chatSuggestionExplainConcept => 'Explain a concept';
 
   @override
-  String get summarizePrompt => 'Summarize the following: ';
+  String get chatSuggestionExplainPrompt => 'Explain the concept of ';
 
   @override
-  String get summarizeText => 'Summarize this text';
+  String get chatSuggestionSummarize => 'Summarize this text';
 
   @override
-  String get takePhoto => 'Take a photo';
+  String get chatSuggestionSummarizePrompt => 'Summarize the following: ';
 
   @override
-  String get thinking => 'BeSmart is thinking...';
+  String get chatSuggestionQuiz => 'Quiz me on a topic';
 
   @override
-  String get tierSwitch => 'Switch';
+  String get chatSuggestionQuizPrompt => 'Quiz me on the topic of ';
+
+  @override
+  String get chatSuggestionHelpWriteEssay => 'Help me write an essay';
+
+  @override
+  String get chatSuggestionHelpWriteEssayPrompt => 'Help me write an essay about ';
+
+  @override
+  String get chatEditMessage => 'Edit';
+
+  @override
+  String get chatDeleteMessage => 'Delete message?';
+
+  @override
+  String get chatDeleteMessageContent => 'This cannot be undone.';
+
+  @override
+  String get chatRegenerate => 'Regenerate';
+
+  @override
+  String get chatCopy => 'Copy';
+
+  @override
+  String get chatCopiedToClipboard => 'Copied to clipboard';
+
+  @override
+  String get chatNoProblem => 'No problem!';
+
+  @override
+  String get chatModelError => 'Model Error';
+
+  @override
+  String get chatModelNotDownloaded => 'Model Not Downloaded';
+
+  @override
+  String get chatModelErrorMessage => 'The AI model failed to load. Try reloading or re-downloading it.';
+
+  @override
+  String get chatModelNotDownloadedMessage => 'Download the AI model to get real AI responses. Works fully offline after download.';
+
+  @override
+  String get chatReloadModel => 'Reload Model';
+
+  @override
+  String get chatDownloadModel => 'Download Model';
+
+  @override
+  String chatModelDownloading(Object progress, Object tier) {
+    return 'Downloading $tier model... $progress%';
+  }
+
+  @override
+  String chatModelReady(Object modelName) {
+    return '$modelName ready';
+  }
+
+  @override
+  String get chatModelErrorAction => 'Fix';
+
+  @override
+  String get chatModelDownloadAction => 'Download';
+
+  @override
+  String get downloadCancel => 'Cancel';
+
+  @override
+  String get downloadCancelDownload => 'Cancel download?';
+
+  @override
+  String get downloadCancelDownloadMessage => 'The download will be cancelled and you can retry later.';
+
+  @override
+  String get downloadKeepDownloading => 'Keep downloading';
+
+  @override
+  String get downloadRetryButton => 'Retry';
+
+  @override
+  String get downloadVerifyExisting => 'Verify existing file';
+
+  @override
+  String get downloadSettingUp => 'Setting up BeSmart';
+
+  @override
+  String get downloadPreparingModel => 'Preparing your AI model...\nMake sure you\'re connected to good WiFi.';
+
+  @override
+  String downloadLargeDownload(Object size) {
+    return 'Large download (~$size). WiFi strongly recommended.';
+  }
+
+  @override
+  String get downloadVerifying => 'Verifying the installed model...\nThis checks the file already on your phone.';
+
+  @override
+  String get downloadLoadFailed => 'Model downloaded but could not be loaded.\nYour device may not have enough memory.';
+
+  @override
+  String get downloadIntegrityFailed => 'The installed model failed its integrity check.\nTap Retry to download a clean copy.';
+
+  @override
+  String get downloadInterrupted => 'Download interrupted.\nTap Retry to try again.';
+
+  @override
+  String get onboardingWorksOffline => 'Works Offline';
+
+  @override
+  String get onboardingNoInternet => 'No internet? No problem.';
+
+  @override
+  String get onboardingNoProblem => 'No problem!\nBeSmart runs entirely on your phone.\nNo data charges, no tracking.';
+
+  @override
+  String get onboardingDataStaysPrivate => 'Your Data Stays Private';
+
+  @override
+  String get onboardingAllAIProcessing => 'All AI processing happens on-device.\nNothing leaves your phone.\nNo account needed — just download and go.';
+
+  @override
+  String get onboardingChooseModel => 'Choose Your Model';
+
+  @override
+  String get onboardingPickModelSize => 'Pick the size that fits your phone';
+
+  @override
+  String get onboardingRecommended => 'Recommended';
+
+  @override
+  String get onboardingLiteDescription => 'BeSmart Lite — Fast, lightweight';
+
+  @override
+  String get onboardingStandardDescription => 'BeSmart Standard — Smarter, better reasoning';
+
+  @override
+  String get onboardingLiteRam => '3 GB+ RAM';
+
+  @override
+  String get onboardingStandardRam => '4 GB+ RAM';
+
+  @override
+  String get onboardingLiteStorage => '1.5 GB+ storage';
+
+  @override
+  String get onboardingStandardStorage => '5 GB+ storage';
+
+  @override
+  String get onboardingStandardRequires => 'The Standard tier requires 4 GB+ RAM and 5 GB+ storage.';
+
+  @override
+  String get settingsLanguage => 'Language';
+
+  @override
+  String get settingsEnglish => 'English';
+
+  @override
+  String get settingsFrench => 'Français';
+
+  @override
+  String get settingsModelTier => 'Model Tier';
+
+  @override
+  String get settingsModelManagement => 'Model Management';
+
+  @override
+  String get settingsData => 'Data';
+
+  @override
+  String get settingsClearChat => 'Clear Chat';
+
+  @override
+  String get settingsClearChatMessage => 'Delete all messages? This cannot be undone.';
+
+  @override
+  String get settingsLiteTier => 'Lite Tier';
+
+  @override
+  String get settingsStandardTier => 'Standard Tier';
+
+  @override
+  String get settingsDownloadModel => 'Download Model';
+
+  @override
+  String get settingsDeleteModel => 'Delete Model';
+
+  @override
+  String get settingsDeleteModelInUse => 'Model in use';
+
+  @override
+  String get settingsSwitchModelTier => 'Switch Model Tier';
+
+  @override
+  String settingsSwitchConfirmation(Object currentSize, Object currentTier, Object newSize, Object newTier) {
+    return 'Switch from $currentTier to $newTier? This will delete the $currentTier model ($currentSize) and download the $newTier model ($newSize). You\'ll need to wait for the download.';
+  }
+
+  @override
+  String get settingsResourceWarning => 'Resource Warning';
+
+  @override
+  String get settingsResourceWarningMessage => 'Standard tier requires 4 GB+ RAM and 5 GB+ free storage. Your device may not meet these requirements. Continue anyway?';
+
+  @override
+  String get settingsRetryDownload => 'Retry';
+
+  @override
+  String get settingsModelReady => 'Model ready';
+
+  @override
+  String get settingsModelNotDownloaded => 'Model Not Downloaded';
+
+  @override
+  String settingsDownloadingModel(Object progress, Object tier) {
+    return 'Downloading $tier model... $progress%';
+  }
+
+  @override
+  String get settingsDownloadFailed => 'Download failed';
 }

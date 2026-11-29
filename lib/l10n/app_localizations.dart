@@ -95,173 +95,587 @@ abstract class AppLocalizations {
     Locale('fr')
   ];
 
-  /// No description provided for @activeTier.
+  /// Application title.
   ///
   /// In en, this message translates to:
-  /// **'Active'**
-  String get activeTier;
+  /// **'BeSmart'**
+  String get appTitle;
 
-  /// No description provided for @addToChat.
+  /// Shown while the model is being loaded at startup.
   ///
   /// In en, this message translates to:
-  /// **'Add to chat'**
-  String get addToChat;
+  /// **'Getting BeSmart ready…'**
+  String get appStartupLoading;
 
-  /// No description provided for @askAnything.
+  /// Shown when the startup load exceeds the slow threshold.
   ///
   /// In en, this message translates to:
-  /// **'Ask anything...'**
-  String get askAnything;
+  /// **'Taking longer than usual'**
+  String get appStartupSlowLoad;
 
-  /// No description provided for @attachCamera.
+  /// Retry action for the startup slow-load hint.
   ///
   /// In en, this message translates to:
-  /// **'Camera'**
-  String get attachCamera;
+  /// **'Retry'**
+  String get appStartupRetry;
 
-  /// No description provided for @attachDocument.
-  ///
-  /// In en, this message translates to:
-  /// **'Attach document'**
-  String get attachDocument;
-
-  /// No description provided for @attachFile.
-  ///
-  /// In en, this message translates to:
-  /// **'File'**
-  String get attachFile;
-
-  /// No description provided for @attachPhoto.
-  ///
-  /// In en, this message translates to:
-  /// **'Photo'**
-  String get attachPhoto;
-
-  /// No description provided for @attachVoice.
-  ///
-  /// In en, this message translates to:
-  /// **'Voice'**
-  String get attachVoice;
-
-  /// No description provided for @clearAll.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear all'**
-  String get clearAll;
-
-  /// No description provided for @comingSoon.
-  ///
-  /// In en, this message translates to:
-  /// **'Coming soon'**
-  String get comingSoon;
-
-  /// No description provided for @essayPrompt.
-  ///
-  /// In en, this message translates to:
-  /// **'Help me write an essay about '**
-  String get essayPrompt;
-
-  /// No description provided for @explainConcept.
-  ///
-  /// In en, this message translates to:
-  /// **'Explain a concept'**
-  String get explainConcept;
-
-  /// No description provided for @explainPrompt.
-  ///
-  /// In en, this message translates to:
-  /// **'Explain the concept of '**
-  String get explainPrompt;
-
-  /// No description provided for @greetingEvening.
-  ///
-  /// In en, this message translates to:
-  /// **'Good evening'**
-  String get greetingEvening;
-
-  /// No description provided for @greetingMorning.
+  /// Chat greeting for hours before noon.
   ///
   /// In en, this message translates to:
   /// **'Good morning'**
-  String get greetingMorning;
+  String get chatGreetingMorning;
 
-  /// No description provided for @greetingAfternoon.
+  /// Chat greeting for afternoon hours.
   ///
   /// In en, this message translates to:
   /// **'Good afternoon'**
-  String get greetingAfternoon;
+  String get chatGreetingAfternoon;
 
-  /// No description provided for @helpWriteEssay.
+  /// Chat greeting for evening hours.
   ///
   /// In en, this message translates to:
-  /// **'Help me write an essay'**
-  String get helpWriteEssay;
+  /// **'Good evening'**
+  String get chatGreetingEvening;
 
-  /// No description provided for @howCanIHelp.
+  /// Empty-state question shown before the first message.
   ///
   /// In en, this message translates to:
   /// **'How can I help you study today?'**
-  String get howCanIHelp;
+  String get chatHowCanIHelp;
 
-  /// No description provided for @noRecentAttachments.
-  ///
-  /// In en, this message translates to:
-  /// **'No recent attachments'**
-  String get noRecentAttachments;
-
-  /// No description provided for @quizMe.
-  ///
-  /// In en, this message translates to:
-  /// **'Quiz me on a topic'**
-  String get quizMe;
-
-  /// No description provided for @quizPrompt.
-  ///
-  /// In en, this message translates to:
-  /// **'Quiz me on the topic of '**
-  String get quizPrompt;
-
-  /// No description provided for @recordVoiceMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Record voice message'**
-  String get recordVoiceMessage;
-
-  /// No description provided for @stopGenerating.
-  ///
-  /// In en, this message translates to:
-  /// **'Stop generating'**
-  String get stopGenerating;
-
-  /// No description provided for @summarizePrompt.
-  ///
-  /// In en, this message translates to:
-  /// **'Summarize the following: '**
-  String get summarizePrompt;
-
-  /// No description provided for @summarizeText.
-  ///
-  /// In en, this message translates to:
-  /// **'Summarize this text'**
-  String get summarizeText;
-
-  /// No description provided for @takePhoto.
-  ///
-  /// In en, this message translates to:
-  /// **'Take a photo'**
-  String get takePhoto;
-
-  /// No description provided for @thinking.
+  /// Input placeholder while a generation is streaming.
   ///
   /// In en, this message translates to:
   /// **'BeSmart is thinking...'**
-  String get thinking;
+  String get chatThinking;
 
-  /// No description provided for @tierSwitch.
+  /// Input placeholder before any generation.
   ///
   /// In en, this message translates to:
-  /// **'Switch'**
-  String get tierSwitch;
+  /// **'Ask anything...'**
+  String get chatAskAnything;
+
+  /// Stop button label while generating.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop generating'**
+  String get chatStopGenerating;
+
+  /// Menu label that clears the whole conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get chatClearAll;
+
+  /// Menu label that starts a new conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'New Chat'**
+  String get chatNewChat;
+
+  /// Menu label that opens the settings screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get chatOpenSettings;
+
+  /// Clear-chat confirmation dialog title.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Chat'**
+  String get chatClearChat;
+
+  /// Clear-chat confirmation dialog body.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all messages? This cannot be undone.'**
+  String get chatClearChatMessage;
+
+  /// Cancel label used across dialogs and actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get chatCancel;
+
+  /// Clear-chat confirmation confirm button label.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get chatClear;
+
+  /// Delete action label (message list / dialogs).
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get chatDelete;
+
+  /// Snackbar text for the voice input entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice input coming soon'**
+  String get chatVoiceComingSoon;
+
+  /// Snackbar text for an unsupported attachment type.
+  ///
+  /// In en, this message translates to:
+  /// **'{type} attachment coming soon'**
+  String chatAttachmentComingSoon(Object type);
+
+  /// Empty-state copy when the user has no saved attachments.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent attachments'**
+  String get chatNoRecentAttachments;
+
+  /// Suggestion chip label that asks for an explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain a concept'**
+  String get chatSuggestionExplainConcept;
+
+  /// Prompt sent by the explain suggestion chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain the concept of '**
+  String get chatSuggestionExplainPrompt;
+
+  /// Suggestion chip label that asks for a summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Summarize this text'**
+  String get chatSuggestionSummarize;
+
+  /// Prompt sent by the summarize suggestion chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Summarize the following: '**
+  String get chatSuggestionSummarizePrompt;
+
+  /// Suggestion chip label that asks for quizzing.
+  ///
+  /// In en, this message translates to:
+  /// **'Quiz me on a topic'**
+  String get chatSuggestionQuiz;
+
+  /// Prompt sent by the quiz suggestion chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Quiz me on the topic of '**
+  String get chatSuggestionQuizPrompt;
+
+  /// Suggestion chip label that asks for an essay.
+  ///
+  /// In en, this message translates to:
+  /// **'Help me write an essay'**
+  String get chatSuggestionHelpWriteEssay;
+
+  /// Prompt sent by the essay suggestion chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Help me write an essay about '**
+  String get chatSuggestionHelpWriteEssayPrompt;
+
+  /// Edit action label on a chat message.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get chatEditMessage;
+
+  /// Delete-message confirmation dialog title.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete message?'**
+  String get chatDeleteMessage;
+
+  /// Delete-message confirmation dialog body.
+  ///
+  /// In en, this message translates to:
+  /// **'This cannot be undone.'**
+  String get chatDeleteMessageContent;
+
+  /// Regenerate action label on a chat message.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerate'**
+  String get chatRegenerate;
+
+  /// Copy action label on a chat message.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get chatCopy;
+
+  /// Snackbar text after copying a chat message.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard'**
+  String get chatCopiedToClipboard;
+
+  /// Fallback short reply used when the user greets with a soft phrase.
+  ///
+  /// In en, this message translates to:
+  /// **'No problem!'**
+  String get chatNoProblem;
+
+  /// Chat banner title while the model entered an error state.
+  ///
+  /// In en, this message translates to:
+  /// **'Model Error'**
+  String get chatModelError;
+
+  /// Chat banner title while no model is installed.
+  ///
+  /// In en, this message translates to:
+  /// **'Model Not Downloaded'**
+  String get chatModelNotDownloaded;
+
+  /// Body of the chat model-error dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI model failed to load. Try reloading or re-downloading it.'**
+  String get chatModelErrorMessage;
+
+  /// Body of the chat model-not-downloaded dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Download the AI model to get real AI responses. Works fully offline after download.'**
+  String get chatModelNotDownloadedMessage;
+
+  /// Dialog action that reloads the failed model.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload Model'**
+  String get chatReloadModel;
+
+  /// Dialog action that opens the download screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Download Model'**
+  String get chatDownloadModel;
+
+  /// Chat status line while a model download is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {tier} model... {progress}%'**
+  String chatModelDownloading(Object progress, Object tier);
+
+  /// Chat status line shown when the model is ready.
+  ///
+  /// In en, this message translates to:
+  /// **'{modelName} ready'**
+  String chatModelReady(Object modelName);
+
+  /// Primary action of the chat model-error banner.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix'**
+  String get chatModelErrorAction;
+
+  /// Primary action of the chat model-not-downloaded banner.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get chatModelDownloadAction;
+
+  /// Cancel label for download actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get downloadCancel;
+
+  /// Download cancel confirmation dialog title.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel download?'**
+  String get downloadCancelDownload;
+
+  /// Body of the download cancel confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'The download will be cancelled and you can retry later.'**
+  String get downloadCancelDownloadMessage;
+
+  /// Confirm button of the download cancel dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep downloading'**
+  String get downloadKeepDownloading;
+
+  /// Retry action label for failed downloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get downloadRetryButton;
+
+  /// Verify-existing-file action label.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify existing file'**
+  String get downloadVerifyExisting;
+
+  /// Download screen status while the model is being set up.
+  ///
+  /// In en, this message translates to:
+  /// **'Setting up BeSmart'**
+  String get downloadSettingUp;
+
+  /// Download screen status while the model is preparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing your AI model...\nMake sure you\'re connected to good WiFi.'**
+  String get downloadPreparingModel;
+
+  /// Warning about large downloads, with the human readable size passed in.
+  ///
+  /// In en, this message translates to:
+  /// **'Large download (~{size}). WiFi strongly recommended.'**
+  String downloadLargeDownload(Object size);
+
+  /// Download screen status while verifying the installed file.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying the installed model...\nThis checks the file already on your phone.'**
+  String get downloadVerifying;
+
+  /// Message for a download whose result could not be loaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Model downloaded but could not be loaded.\nYour device may not have enough memory.'**
+  String get downloadLoadFailed;
+
+  /// Message for a failed model integrity check.
+  ///
+  /// In en, this message translates to:
+  /// **'The installed model failed its integrity check.\nTap Retry to download a clean copy.'**
+  String get downloadIntegrityFailed;
+
+  /// Message for an interrupted download.
+  ///
+  /// In en, this message translates to:
+  /// **'Download interrupted.\nTap Retry to try again.'**
+  String get downloadInterrupted;
+
+  /// Title of the onboarding page about offline mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Works Offline'**
+  String get onboardingWorksOffline;
+
+  /// Body of the offline mode page.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet? No problem.'**
+  String get onboardingNoInternet;
+
+  /// Body of the offline mode page.
+  ///
+  /// In en, this message translates to:
+  /// **'No problem!\nBeSmart runs entirely on your phone.\nNo data charges, no tracking.'**
+  String get onboardingNoProblem;
+
+  /// Title of the privacy page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Data Stays Private'**
+  String get onboardingDataStaysPrivate;
+
+  /// Body of the privacy page.
+  ///
+  /// In en, this message translates to:
+  /// **'All AI processing happens on-device.\nNothing leaves your phone.\nNo account needed — just download and go.'**
+  String get onboardingAllAIProcessing;
+
+  /// Title of the model choice page.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Your Model'**
+  String get onboardingChooseModel;
+
+  /// Subtitle of the model choice page.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the size that fits your phone'**
+  String get onboardingPickModelSize;
+
+  /// Recommended badge for a tier card.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended'**
+  String get onboardingRecommended;
+
+  /// Description of the Lite tier card.
+  ///
+  /// In en, this message translates to:
+  /// **'BeSmart Lite — Fast, lightweight'**
+  String get onboardingLiteDescription;
+
+  /// Description of the Standard tier card.
+  ///
+  /// In en, this message translates to:
+  /// **'BeSmart Standard — Smarter, better reasoning'**
+  String get onboardingStandardDescription;
+
+  /// RAM requirement line for the Lite tier.
+  ///
+  /// In en, this message translates to:
+  /// **'3 GB+ RAM'**
+  String get onboardingLiteRam;
+
+  /// RAM requirement line for the Standard tier.
+  ///
+  /// In en, this message translates to:
+  /// **'4 GB+ RAM'**
+  String get onboardingStandardRam;
+
+  /// Storage requirement line for the Lite tier.
+  ///
+  /// In en, this message translates to:
+  /// **'1.5 GB+ storage'**
+  String get onboardingLiteStorage;
+
+  /// Storage requirement line for the Standard tier.
+  ///
+  /// In en, this message translates to:
+  /// **'5 GB+ storage'**
+  String get onboardingStandardStorage;
+
+  /// Warning line for the Standard tier requirement.
+  ///
+  /// In en, this message translates to:
+  /// **'The Standard tier requires 4 GB+ RAM and 5 GB+ storage.'**
+  String get onboardingStandardRequires;
+
+  /// Section header for the language settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get settingsLanguage;
+
+  /// Label of the English language radio tile.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get settingsEnglish;
+
+  /// Label of the French language radio tile.
+  ///
+  /// In en, this message translates to:
+  /// **'Français'**
+  String get settingsFrench;
+
+  /// Section header for the model tier selector.
+  ///
+  /// In en, this message translates to:
+  /// **'Model Tier'**
+  String get settingsModelTier;
+
+  /// Section header for the model management actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Model Management'**
+  String get settingsModelManagement;
+
+  /// Section header for data and chat clearing actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Data'**
+  String get settingsData;
+
+  /// Clear-chat confirmation dialog title.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Chat'**
+  String get settingsClearChat;
+
+  /// Clear-chat confirmation dialog body.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all messages? This cannot be undone.'**
+  String get settingsClearChatMessage;
+
+  /// Tier label for the Lite tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Lite Tier'**
+  String get settingsLiteTier;
+
+  /// Tier label for the Standard tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard Tier'**
+  String get settingsStandardTier;
+
+  /// Primary action label for downloading a model.
+  ///
+  /// In en, this message translates to:
+  /// **'Download Model'**
+  String get settingsDownloadModel;
+
+  /// Primary action label for deleting a model.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Model'**
+  String get settingsDeleteModel;
+
+  /// Dialog title shown when deleting the active model.
+  ///
+  /// In en, this message translates to:
+  /// **'Model in use'**
+  String get settingsDeleteModelInUse;
+
+  /// Dialog title for switching the model tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch Model Tier'**
+  String get settingsSwitchModelTier;
+
+  /// Body of the switch-tier confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch from {currentTier} to {newTier}? This will delete the {currentTier} model ({currentSize}) and download the {newTier} model ({newSize}). You\'ll need to wait for the download.'**
+  String settingsSwitchConfirmation(Object currentSize, Object currentTier, Object newSize, Object newTier);
+
+  /// Dialog title of the resource warning.
+  ///
+  /// In en, this message translates to:
+  /// **'Resource Warning'**
+  String get settingsResourceWarning;
+
+  /// Body of the resource warning dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard tier requires 4 GB+ RAM and 5 GB+ free storage. Your device may not meet these requirements. Continue anyway?'**
+  String get settingsResourceWarningMessage;
+
+  /// Retry action label for download failures.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get settingsRetryDownload;
+
+  /// Status line shown when the model is ready.
+  ///
+  /// In en, this message translates to:
+  /// **'Model ready'**
+  String get settingsModelReady;
+
+  /// Status line shown when no model is downloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Model Not Downloaded'**
+  String get settingsModelNotDownloaded;
+
+  /// Status line shown while a model is downloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {tier} model... {progress}%'**
+  String settingsDownloadingModel(Object progress, Object tier);
+
+  /// Status line shown when a download failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed'**
+  String get settingsDownloadFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -1,102 +1,391 @@
 {
-  "@@locale": "fr",
-  "appTitle": "BeSmart",
-  "settings": "Paramètres",
-  "language": "Langue",
-  "english": "Anglais",
-  "french": "Français",
-  "modelTier": "Niveau de modèle",
-  "modelManagement": "Gestion du modèle",
-  "data": "Données",
-  "debugInfo": "Infos de débogage",
-  "clearChat": "Effacer la discussion",
-  "liteTier": "Niveau Lite",
-  "standardTier": "Niveau Standard",
-  "downloadModel": "Télécharger le modèle",
-  "deleteModel": "Supprimer le modèle",
-  "retryDownload": "Réessayer le téléchargement",
-  "modelReady": "Modèle prêt",
-  "modelNotDownloaded": "Modèle non téléchargé",
-  "downloadingModel": "Téléchargement du modèle",
-  "downloadFailed": "Échec du téléchargement",
-  "switchModelTier": "Changer de niveau de modèle",
-  "switchConfirmation": "Passer de {currentTier} à {newTier} ? Cela supprimera le modèle {currentTier} ({currentSize}) et téléchargera le modèle {newTier} ({newSize}). Vous devrez attendre le téléchargement.",
-  "resourceWarning": "Avertissement de ressources",
-  "resourceWarningMessage": "Le niveau Standard nécessite 4 Go+ de RAM et 5 Go+ de stockage libre. Votre appareil ne remplit peut-être pas ces conditions. Continuer quand même ?",
-  "deleteModelConfirmation": "Supprimer le modèle",
-  "deleteModelMessage": "Supprimer le modèle {tier} téléchargé ? L'application utilisera des réponses simulées jusqu'au prochain téléchargement.",
-  "clearChatConfirmation": "Effacer la discussion",
-  "clearChatMessage": "Supprimer tous les messages ? Cette action est irréversible.",
-  "cancel": "Annuler",
-  "confirm": "Confirmer",
-  "switch": "Changer",
-  "continue_": "Continuer",
-  "delete": "Supprimer",
-  "clear": "Effacer",
-  "retry": "Réessayer",
-  "download": "Télécharger",
-  "close": "Fermer",
-  "settingsSaved": "Paramètres enregistrés",
-  "liteDescription": "BeSmart Lite — Rapide, léger",
-  "standardDescription": "BeSmart Standard — Plus intelligent, meilleur raisonnement",
-  "ramRequired": "RAM requise",
-  "storageRequired": "Stockage requis",
-  "active": "Actif",
-  "onboardingTitle": "BeSmart",
-  "onboardingSubtitle": "Votre compagnon d'étude hors ligne",
-  "chooseModel": "Choisissez votre modèle",
-  "recommended": "Recommandé",
-  "liteConfig": "Lite",
-  "standardConfig": "Standard",
-  "liteModelName": "SmolLM2-360M",
-  "standardModelName": "SmolLM2-1.7B",
-  "liteSize": "924 Mo",
-  "standardSize": "3,17 Go",
-  "liteRam": "3 Go+ RAM",
-  "standardRam": "4 Go+ RAM",
-  "liteStorage": "1,5 Go+ stockage",
-  "standardStorage": "5 Go+ stockage",
-  "standardRequires": "Le niveau Standard nécessite 4 Go+ de RAM et 5 Go+ de stockage.",
-  "continueButton": "Continuer",
-  "chatTitle": "Étudier avec BeSmart",
-  "newChat": "Nouvelle discussion",
-  "modelError": "Erreur de modèle",
-  "modelNotDownloaded": "Modèle non téléchargé",
-  "modelErrorMessage": "Le modèle IA n'a pas pu charger. Essayez de le recharger ou de le retélécharger.",
-  "modelNotDownloadedMessage": "Téléchargez le modèle IA pour obtenir de vraies réponses IA. Fonctionne entièrement hors ligne après le téléchargement.",
-  "reloadModel": "Recharger le modèle",
-  "downloadModelButton": "Télécharger le modèle",
-  "openSettings": "Ouvrir les paramètres",
-  "modelReadyPrefix": " prêt",
-  "downloadingPrefix": "Téléchargement du modèle ",
-  "downloadingSuffix": "... ",
-  "greetingMorning": "Bonjour",
-  "greetingAfternoon": "Bon après-midi",
-  "greetingEvening": "Bonsoir",
-  "howCanIHelp": "Comment puis-je vous aider à étudier aujourd'hui ?",
-  "explainConcept": "Expliquer un concept",
-  "summarizeText": "Résumer ce texte",
-  "quizMe": "Interrogez-moi sur un sujet",
-  "helpWriteEssay": "Aidez-moi à écrire une dissertation",
-  "explainPrompt": "Expliquez le concept de ",
-  "summarizePrompt": "Résumez le suivant : ",
-  "quizPrompt": "Interrogez-moi sur le sujet de ",
-  "essayPrompt": "Aidez-moi à écrire une dissertation sur ",
-  "askAnything": "Demandez n'importe quoi...",
-  "thinking": "BeSmart réfléchit...",
-  "stopGenerating": "Arrêter la génération",
-  "attachPhoto": "Photo",
-  "attachCamera": "Appareil photo",
-  "attachFile": "Fichier",
-  "attachVoice": "Voix",
-  "addToChat": "Ajouter à la discussion",
-  "chooseFromGallery": "Choisir depuis la galerie",
-  "takePhoto": "Prendre une photo",
-  "attachDocument": "Joindre un document",
-  "recordVoiceMessage": "Enregistrer un message vocal",
-  "comingSoon": "Bientôt disponible",
-  "clearAll": "Tout effacer",
-  "noRecentAttachments": "Aucune pièce jointe récente",
-  "activeTier": "Actif",
-  "tierSwitch": "Changer"
+    "@@locale": "fr",
+    "@appTitle": {
+        "description": "Titre de l'application."
+    },
+    "appTitle": "BeSmart",
+    "@appStartupLoading": {
+        "description": "Affiché pendant le chargement du modèle au démarrage."
+    },
+    "appStartupLoading": "BeSmart se prépare…",
+    "@appStartupSlowLoad": {
+        "description": "Affiché lorsque le chargement initial dépasse le seuil de lenteur."
+    },
+    "appStartupSlowLoad": "Prend plus de temps que d'habitude",
+    "@appStartupRetry": {
+        "description": "Action de réessai pour l'indicateur de lenteur au démarrage."
+    },
+    "appStartupRetry": "Réessayer",
+    "@chatGreetingMorning": {
+        "description": "Salutation du chat pour les heures avant midi."
+    },
+    "chatGreetingMorning": "Bonjour",
+    "@chatGreetingAfternoon": {
+        "description": "Salutation du chat pour les heures d'après-midi."
+    },
+    "chatGreetingAfternoon": "Bon après-midi",
+    "@chatGreetingEvening": {
+        "description": "Salutation du chat pour les heures du soir."
+    },
+    "chatGreetingEvening": "Bonsoir",
+    "@chatHowCanIHelp": {
+        "description": "Question de l'état vide affichée avant le premier message."
+    },
+    "chatHowCanIHelp": "Comment puis-je vous aider à étudier aujourd'hui ?",
+    "@chatThinking": {
+        "description": "Placeholder du champ de saisie pendant qu'une génération est en cours."
+    },
+    "chatThinking": "BeSmart réfléchit...",
+    "@chatAskAnything": {
+        "description": "Placeholder du champ de saisie avant toute génération."
+    },
+    "chatAskAnything": "Demandez n'importe quoi...",
+    "@chatStopGenerating": {
+        "description": "Libellé du bouton d'arrêt pendant la génération."
+    },
+    "chatStopGenerating": "Arrêter la génération",
+    "@chatClearAll": {
+        "description": "Libellé du menu qui efface toute la conversation."
+    },
+    "chatClearAll": "Tout effacer",
+    "@chatNewChat": {
+        "description": "Libellé du menu qui démarre une nouvelle conversation."
+    },
+    "chatNewChat": "Nouvelle discussion",
+    "@chatOpenSettings": {
+        "description": "Libellé du menu qui ouvre l'écran des paramètres."
+    },
+    "chatOpenSettings": "Ouvrir les paramètres",
+    "@chatClearChat": {
+        "description": "Titre du dialogue de confirmation d'effacement."
+    },
+    "chatClearChat": "Effacer la discussion",
+    "@chatClearChatMessage": {
+        "description": "Corps du dialogue de confirmation d'effacement."
+    },
+    "chatClearChatMessage": "Supprimer tous les messages ? Cette action est irréversible.",
+    "@chatCancel": {
+        "description": "Libellé d'annulation utilisé dans les dialogues et actions."
+    },
+    "chatCancel": "Annuler",
+    "@chatClear": {
+        "description": "Libellé du bouton de confirmation d'effacement."
+    },
+    "chatClear": "Effacer",
+    "@chatDelete": {
+        "description": "Libellé de l'action de suppression (liste / dialogues)."
+    },
+    "chatDelete": "Supprimer",
+    "@chatVoiceComingSoon": {
+        "description": "Texte du snackbar pour l'entrée vocale."
+    },
+    "chatVoiceComingSoon": "La saisie vocale arrive",
+    "@chatAttachmentComingSoon": {
+        "description": "Texte du snackbar pour un type de pièce jointe non pris en charge."
+    },
+    "chatAttachmentComingSoon": "L'ajout de {type} arrive",
+    "@chatNoRecentAttachments": {
+        "description": "Texte de l'état vide sans pièces jointes enregistrées."
+    },
+    "chatNoRecentAttachments": "Aucune pièce jointe récente",
+    "@chatSuggestionExplainConcept": {
+        "description": "Libellé de la suggestion demandant une explication."
+    },
+    "chatSuggestionExplainConcept": "Expliquer un concept",
+    "@chatSuggestionExplainPrompt": {
+        "description": "Prompt envoyé par la suggestion d'explication."
+    },
+    "chatSuggestionExplainPrompt": "Expliquez le concept de ",
+    "@chatSuggestionSummarize": {
+        "description": "Libellé de la suggestion demandant un résumé."
+    },
+    "chatSuggestionSummarize": "Résumer ce texte",
+    "@chatSuggestionSummarizePrompt": {
+        "description": "Prompt envoyé par la suggestion de résumé."
+    },
+    "chatSuggestionSummarizePrompt": "Résumez le suivant : ",
+    "@chatSuggestionQuiz": {
+        "description": "Libellé de la suggestion demandant un quiz."
+    },
+    "chatSuggestionQuiz": "Interrogez-moi sur un sujet",
+    "@chatSuggestionQuizPrompt": {
+        "description": "Prompt envoyé par la suggestion de quiz."
+    },
+    "chatSuggestionQuizPrompt": "Interrogez-moi sur le sujet de ",
+    "@chatSuggestionHelpWriteEssay": {
+        "description": "Libellé de la suggestion demandant une dissertation."
+    },
+    "chatSuggestionHelpWriteEssay": "Aidez-moi à écrire une dissertation",
+    "@chatSuggestionHelpWriteEssayPrompt": {
+        "description": "Prompt envoyé par la suggestion de dissertation."
+    },
+    "chatSuggestionHelpWriteEssayPrompt": "Aidez-moi à écrire une dissertation sur ",
+    "@chatEditMessage": {
+        "description": "Libellé de l'action de modification d'un message."
+    },
+    "chatEditMessage": "Modifier",
+    "@chatDeleteMessage": {
+        "description": "Titre du dialogue de confirmation de suppression."
+    },
+    "chatDeleteMessage": "Supprimer le message ?",
+    "@chatDeleteMessageContent": {
+        "description": "Corps du dialogue de confirmation de suppression."
+    },
+    "chatDeleteMessageContent": "Cette action est irréversible.",
+    "@chatRegenerate": {
+        "description": "Libellé de l'action de régénération."
+    },
+    "chatRegenerate": "Régénérer",
+    "@chatCopy": {
+        "description": "Libellé de l'action de copie."
+    },
+    "chatCopy": "Copier",
+    "@chatCopiedToClipboard": {
+        "description": "Texte du snackbar après copie d'un message."
+    },
+    "chatCopiedToClipboard": "Copié dans le presse-papiers",
+    "@chatNoProblem": {
+        "description": "Réponse courte de repli pour les salutations douces."
+    },
+    "chatNoProblem": "Aucun problème !",
+    "@chatModelError": {
+        "description": "Titre de la bannière de chat en état d'erreur."
+    },
+    "chatModelError": "Erreur de modèle",
+    "@chatModelNotDownloaded": {
+        "description": "Titre de la bannière de chat sans modèle installé."
+    },
+    "chatModelNotDownloaded": "Modèle non téléchargé",
+    "@chatModelErrorMessage": {
+        "description": "Corps du dialogue de chat pour l'erreur de modèle."
+    },
+    "chatModelErrorMessage": "Le modèle IA n'a pas pu charger. Essayez de le recharger ou de le retélécharger.",
+    "@chatModelNotDownloadedMessage": {
+        "description": "Corps du dialogue de chat pour le modèle non téléchargé."
+    },
+    "chatModelNotDownloadedMessage": "Téléchargez le modèle IA pour obtenir de vraies réponses IA. Fonctionne entièrement hors ligne après le téléchargement.",
+    "@chatReloadModel": {
+        "description": "Action du dialogue qui recharge le modèle en échec."
+    },
+    "chatReloadModel": "Recharger le modèle",
+    "@chatDownloadModel": {
+        "description": "Action du dialogue qui ouvre l'écran de téléchargement."
+    },
+    "chatDownloadModel": "Télécharger le modèle",
+    "@chatModelDownloading": {
+        "description": "Ligne de statut du chat pendant un téléchargement."
+    },
+    "chatModelDownloading": "Téléchargement du modèle {tier}... {progress}%",
+    "@chatModelReady": {
+        "description": "Ligne de statut du chat affichée quand le modèle est prêt."
+    },
+    "chatModelReady": "{modelName} prêt",
+    "@chatModelErrorAction": {
+        "description": "Action principale de la bannière de chat pour l'erreur."
+    },
+    "chatModelErrorAction": "Corriger",
+    "@chatModelDownloadAction": {
+        "description": "Action principale de la bannière de chat sans modèle."
+    },
+    "chatModelDownloadAction": "Télécharger",
+    "@downloadCancel": {
+        "description": "Libellé d'annulation pour les actions de téléchargement."
+    },
+    "downloadCancel": "Annuler",
+    "@downloadCancelDownload": {
+        "description": "Titre du dialogue de confirmation d'annulation."
+    },
+    "downloadCancelDownload": "Annuler le téléchargement ?",
+    "@downloadCancelDownloadMessage": {
+        "description": "Corps du dialogue de confirmation d'annulation."
+    },
+    "downloadCancelDownloadMessage": "Le téléchargement sera annulé et vous pourrez le réessayer plus tard.",
+    "@downloadKeepDownloading": {
+        "description": "Bouton de confirmation du dialogue d'annulation."
+    },
+    "downloadKeepDownloading": "Continuer le téléchargement",
+    "@downloadRetryButton": {
+        "description": "Libellé de l'action de réessai des échecs de téléchargement."
+    },
+    "downloadRetryButton": "Réessayer",
+    "@downloadVerifyExisting": {
+        "description": "Libellé de l'action de vérification du fichier existant."
+    },
+    "downloadVerifyExisting": "Vérifier le fichier existant",
+    "@downloadSettingUp": {
+        "description": "Statut de l'écran de téléchargement pendant la préparation."
+    },
+    "downloadSettingUp": "BeSmart se prépare",
+    "@downloadPreparingModel": {
+        "description": "Statut de l'écran de téléchargement pendant la préparation du modèle."
+    },
+    "downloadPreparingModel": "Le modèle IA se prépare...\nAssurez-vous d'être connecté au bon réseau WiFi.",
+    "@downloadLargeDownload": {
+        "description": "Avertissement de gros téléchargement, avec la taille lisible passée en paramètre."
+    },
+    "downloadLargeDownload": "Téléchargement important (~{size}). WiFi fortement recommandé.",
+    "@downloadVerifying": {
+        "description": "Statut de l'écran de téléchargement pendant la vérification."
+    },
+    "downloadVerifying": "Vérification du modèle installé...\nCela vérifie le fichier déjà présent sur votre téléphone.",
+    "@downloadLoadFailed": {
+        "description": "Message pour un téléchargement dont le résultat n'a pas pu être chargé."
+    },
+    "downloadLoadFailed": "Le modèle téléchargé n'a pas pu être chargé.\nVotre appareil n'a peut-être pas assez de mémoire.",
+    "@downloadIntegrityFailed": {
+        "description": "Message pour un échec du contrôle d'intégrité."
+    },
+    "downloadIntegrityFailed": "Le modèle installé a échoué à son contrôle d'intégrité.\nAppuyez sur « Réessayer » pour télécharger une copie propre.",
+    "@downloadInterrupted": {
+        "description": "Message pour un téléchargement interrompu."
+    },
+    "downloadInterrupted": "Téléchargement interrompu.\nAppuyez sur « Réessayer » pour réessayer.",
+    "@onboardingWorksOffline": {
+        "description": "Titre de la page d'onboarding sur le mode hors ligne."
+    },
+    "onboardingWorksOffline": "Fonctionne hors ligne",
+    "@onboardingNoInternet": {
+        "description": "Corps de la page hors ligne."
+    },
+    "onboardingNoInternet": "Pas d'internet ? Aucun problème.",
+    "@onboardingNoProblem": {
+        "description": "Corps complet de la page hors ligne."
+    },
+    "onboardingNoProblem": "Aucun problème !\nBeSmart fonctionne entièrement sur votre téléphone.\nAucun frais de données, aucun suivi.",
+    "@onboardingDataStaysPrivate": {
+        "description": "Titre de la page sur la vie privée."
+    },
+    "onboardingDataStaysPrivate": "Vos données restent privées",
+    "@onboardingAllAIProcessing": {
+        "description": "Corps de la page sur la vie privée."
+    },
+    "onboardingAllAIProcessing": "Toute l'IA se passe sur l'appareil.\nRien ne quitte votre téléphone.\nAucun compte nécessaire — téléchargez et allez.",
+    "@onboardingChooseModel": {
+        "description": "Titre de la page de choix du modèle."
+    },
+    "onboardingChooseModel": "Choisissez votre modèle",
+    "@onboardingPickModelSize": {
+        "description": "Sous-titre de la page de choix du modèle."
+    },
+    "onboardingPickModelSize": "Choisissez la taille qui correspond à votre téléphone",
+    "@onboardingRecommended": {
+        "description": "Étiquette de recommandation d'un modèle."
+    },
+    "onboardingRecommended": "Recommandé",
+    "@onboardingLiteDescription": {
+        "description": "Description du modèle Lite."
+    },
+    "onboardingLiteDescription": "BeSmart Lite — Rapide, léger",
+    "@onboardingStandardDescription": {
+        "description": "Description du modèle Standard."
+    },
+    "onboardingStandardDescription": "BeSmart Standard — Plus intelligent, meilleur raisonnement",
+    "@onboardingLiteRam": {
+        "description": "Exigence de RAM pour le modèle Lite."
+    },
+    "onboardingLiteRam": "3 Go+ RAM",
+    "@onboardingStandardRam": {
+        "description": "Exigence de RAM pour le modèle Standard."
+    },
+    "onboardingStandardRam": "4 Go+ RAM",
+    "@onboardingLiteStorage": {
+        "description": "Exigence de stockage pour le modèle Lite."
+    },
+    "onboardingLiteStorage": "1,5 Go+ stockage",
+    "@onboardingStandardStorage": {
+        "description": "Exigence de stockage pour le modèle Standard."
+    },
+    "onboardingStandardStorage": "5 Go+ stockage",
+    "@onboardingStandardRequires": {
+        "description": "Avertissement de l'exigence du modèle Standard."
+    },
+    "onboardingStandardRequires": "Le niveau Standard nécessite 4 Go de RAM et 5 Go de stockage.",
+    "@settingsLanguage": {
+        "description": "Section header for the language settings."
+    },
+    "settingsLanguage": "Langue",
+    "@settingsEnglish": {
+        "description": "Label of the English language radio tile."
+    },
+    "settingsEnglish": "Anglais",
+    "@settingsFrench": {
+        "description": "Label of the French language radio tile."
+    },
+    "settingsFrench": "Français",
+    "@settingsModelTier": {
+        "description": "Section header for the model tier selector."
+    },
+    "settingsModelTier": "Niveau de modèle",
+    "@settingsModelManagement": {
+        "description": "Section header for the model management actions."
+    },
+    "settingsModelManagement": "Gestion du modèle",
+    "@settingsData": {
+        "description": "Section header for data and chat clearing actions."
+    },
+    "settingsData": "Données",
+    "@settingsClearChat": {
+        "description": "Clear-chat confirmation dialog title."
+    },
+    "settingsClearChat": "Effacer la discussion",
+    "@settingsClearChatMessage": {
+        "description": "Clear-chat confirmation dialog body."
+    },
+    "settingsClearChatMessage": "Supprimer tous les messages ? Cette action est irréversible.",
+    "@settingsLiteTier": {
+        "description": "Tier label for the Lite tier."
+    },
+    "settingsLiteTier": "Niveau Lite",
+    "@settingsStandardTier": {
+        "description": "Tier label for the Standard tier."
+    },
+    "settingsStandardTier": "Niveau Standard",
+    "@settingsDownloadModel": {
+        "description": "Primary action label for downloading a model."
+    },
+    "settingsDownloadModel": "Télécharger le modèle",
+    "@settingsDeleteModel": {
+        "description": "Primary action label for deleting a model."
+    },
+    "settingsDeleteModel": "Supprimer le modèle",
+    "@settingsDeleteModelInUse": {
+        "description": "Dialog title shown when deleting the active model."
+    },
+    "settingsDeleteModelInUse": "Modèle en cours d'utilisation",
+    "@settingsSwitchModelTier": {
+        "description": "Dialog title for switching the model tier."
+    },
+    "settingsSwitchModelTier": "Changer de niveau de modèle",
+    "@settingsSwitchConfirmation": {
+        "description": "Body of the switch-tier confirmation dialog."
+    },
+    "settingsSwitchConfirmation": "Passer de {currentTier} à {newTier} ? Cela supprimera le modèle {currentTier} ({currentSize}) et téléchargera le modèle {newTier} ({newSize}). Vous devrez attendre le téléchargement.",
+    "@settingsResourceWarning": {
+        "description": "Dialog title of the resource warning."
+    },
+    "settingsResourceWarning": "Avertissement de ressources",
+    "@settingsResourceWarningMessage": {
+        "description": "Body of the resource warning dialog."
+    },
+    "settingsResourceWarningMessage": "Le niveau Standard nécessite 4 Go de RAM et 5 Go de stockage libre. Votre appareil peut ne pas remplir ces conditions. Continuer quand même ?",
+    "@settingsRetryDownload": {
+        "description": "Retry action label for download failures."
+    },
+    "settingsRetryDownload": "Réessayer",
+    "@settingsModelReady": {
+        "description": "Status line shown when the model is ready."
+    },
+    "settingsModelReady": "Modèle prêt",
+    "@settingsModelNotDownloaded": {
+        "description": "Status line shown when no model is downloaded."
+    },
+    "settingsModelNotDownloaded": "Modèle non téléchargé",
+    "@settingsDownloadingModel": {
+        "description": "Status line shown while a model is downloading."
+    },
+    "settingsDownloadingModel": "Téléchargement du modèle {tier}... {progress}%",
+    "@settingsDownloadFailed": {
+        "description": "Status line shown when a download failed."
+    },
+    "settingsDownloadFailed": "Échec du téléchargement"
 }
