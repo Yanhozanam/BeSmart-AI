@@ -143,7 +143,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatDownloadModel => 'Download Model';
 
   @override
-  String chatModelDownloading(Object progress, Object tier) {
+  String chatModelDownloading(Object tier, Object progress) {
     return 'Downloading $tier model... $progress%';
   }
 
@@ -204,6 +204,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get downloadCancelVerification => 'Cancel verification';
+
+  @override
+  String downloadProgressSize(Object received, Object total) {
+    return '$received / $total';
+  }
+
+  @override
+  String downloadProgressPercent(Object percent) {
+    return '$percent%';
+  }
 
   @override
   String get chatTitle => 'Study with BeSmart';
@@ -287,6 +297,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingLiteDescription => 'BeSmart Lite — Fast, lightweight';
 
   @override
+  String get onboardingLiteTier => 'Lite Tier';
+
+  @override
+  String get onboardingStandardTier => 'Standard Tier';
+
+  @override
+  String onboardingModelSize(Object modelName, Object size) {
+    return '$modelName • $size';
+  }
+
+  @override
   String get onboardingStandardDescription => 'BeSmart Standard — Smarter, better reasoning';
 
   @override
@@ -306,6 +327,103 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLanguage => 'Language';
+
+  @override
+  String get settingsTitle => 'Settings';
+
+  @override
+  String get settingsDebugInfo => 'Debug Info';
+
+  @override
+  String get settingsDebugActiveTier => 'Active Tier';
+
+  @override
+  String get settingsDebugModelPath => 'Model Path';
+
+  @override
+  String get settingsDebugFileExists => 'File Exists';
+
+  @override
+  String get settingsDebugFileSize => 'File Size';
+
+  @override
+  String get settingsDebugExpectedSize => 'Expected Size';
+
+  @override
+  String settingsDebugSizeValue(Object bytes, Object size) {
+    return '$bytes bytes ($size)';
+  }
+
+  @override
+  String get settingsDebugMatchesSize => 'Matches Size';
+
+  @override
+  String settingsDebugRow(Object label, Object value) {
+    return '$label: $value';
+  }
+
+  @override
+  String get settingsVersion => 'BeSmart v1.0.0';
+
+  @override
+  String get settingsLite => 'Lite';
+
+  @override
+  String get settingsStandard => 'Standard';
+
+  @override
+  String get settingsLiteRam => '3 GB+ RAM';
+
+  @override
+  String get settingsStandardRam => '4 GB+ RAM';
+
+  @override
+  String get settingsLiteStorage => '1.5 GB+ storage';
+
+  @override
+  String get settingsStandardStorage => '5 GB+ storage';
+
+  @override
+  String get settingsActive => 'Active';
+
+  @override
+  String settingsModelSize(Object modelName, Object size) {
+    return '$modelName • $size';
+  }
+
+  @override
+  String get settingsLiteDescription => 'BeSmart Lite — Fast, lightweight';
+
+  @override
+  String get settingsStandardDescription => 'BeSmart Standard — Smarter, better reasoning';
+
+  @override
+  String get settingsCleanDownloadRequired => 'Model needs a clean download';
+
+  @override
+  String get settingsSwitchAction => 'Switch';
+
+  @override
+  String get settingsWaitForAnswer => 'Wait for the current answer to finish, then switch tiers.';
+
+  @override
+  String get commonOK => 'OK';
+
+  @override
+  String settingsDeleteModelConfirmation(Object tier) {
+    return 'Remove the downloaded $tier model? You will need to download it again before chatting.';
+  }
+
+  @override
+  String get settingsDeleteFailed => 'Delete failed';
+
+  @override
+  String settingsDeleteFailedMessage(Object files) {
+    return 'These files could not be removed:\n$files';
+  }
+
+  @override
+  String get settingsDeleteModelBusyMessage => 'This model is currently in use. Wait for the current answer to finish, or switch tiers before deleting it.';
 
   @override
   String get settingsEnglish => 'English';
@@ -347,7 +465,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSwitchModelTier => 'Switch Model Tier';
 
   @override
-  String settingsSwitchConfirmation(Object currentSize, Object currentTier, Object newSize, Object newTier) {
+  String settingsSwitchConfirmation(Object currentTier, Object newTier, Object currentSize, Object newSize) {
     return 'Switch from $currentTier to $newTier? This will delete the $currentTier model ($currentSize) and download the $newTier model ($newSize). You\'ll need to wait for the download.';
   }
 
@@ -361,13 +479,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsRetryDownload => 'Retry';
 
   @override
-  String get settingsModelReady => 'Model ready';
+  String settingsModelReady(Object tier) {
+    return '$tier model ready';
+  }
 
   @override
-  String get settingsModelNotDownloaded => 'Model Not Downloaded';
+  String settingsModelNotDownloaded(Object tier) {
+    return '$tier model not downloaded';
+  }
 
   @override
-  String settingsDownloadingModel(Object progress, Object tier) {
+  String settingsDownloadingModel(Object tier, Object progress) {
     return 'Downloading $tier model... $progress%';
   }
 
