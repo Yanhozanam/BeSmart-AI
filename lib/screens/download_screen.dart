@@ -109,13 +109,19 @@ class _DownloadScreenState extends State<DownloadScreen> {
             context: context,
             builder: (ctx) => AlertDialog(
               backgroundColor: AppColors.surface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: Text(AppLocalizations.of(context)!.downloadCancelDownload, style: const TextStyle(color: AppColors.textPrimary)),
-              content: Text(AppLocalizations.of(context)!.downloadCancelDownloadMessage, style: const TextStyle(color: AppColors.textSecondary)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
+              title: Text(AppLocalizations.of(context)!.downloadCancelDownload,
+                  style: const TextStyle(color: AppColors.textPrimary)),
+              content: Text(
+                  AppLocalizations.of(context)!.downloadCancelDownloadMessage,
+                  style: const TextStyle(color: AppColors.textSecondary)),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: Text(AppLocalizations.of(context)!.downloadKeepDownloading, style: const TextStyle(color: AppColors.primary)),
+                  child: Text(
+                      AppLocalizations.of(context)!.downloadKeepDownloading,
+                      style: const TextStyle(color: AppColors.primary)),
                 ),
                 TextButton(
                   onPressed: () {
@@ -123,7 +129,8 @@ class _DownloadScreenState extends State<DownloadScreen> {
                     Navigator.pop(ctx);
                     Navigator.pop(context);
                   },
-                  child: Text(AppLocalizations.of(context)!.downloadCancel, style: const TextStyle(color: AppColors.errorText)),
+                  child: Text(AppLocalizations.of(context)!.downloadCancel,
+                      style: const TextStyle(color: AppColors.errorText)),
                 ),
               ],
             ),
@@ -144,13 +151,17 @@ class _DownloadScreenState extends State<DownloadScreen> {
                   width: 80,
                   height: 80,
                   decoration: BoxDecoration(
-                    color: state.hasError ? AppColors.errorBg : AppColors.mascotBadgeBg,
+                    color: state.hasError
+                        ? AppColors.errorBg
+                        : AppColors.mascotBadgeBg,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Icon(
                     Icons.menu_book_rounded,
                     size: 40,
-                    color: state.hasError ? AppColors.errorText : AppColors.mascotBadgeIcon,
+                    color: state.hasError
+                        ? AppColors.errorText
+                        : AppColors.mascotBadgeIcon,
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -165,7 +176,9 @@ class _DownloadScreenState extends State<DownloadScreen> {
                 const SizedBox(height: 12),
                 _buildStatusText(state, tierName, modelName, isLargeDownload),
                 const SizedBox(height: 40),
-                if (state.isDownloading || state.isVerifying || state.progress > 0) ...[
+                if (state.isDownloading ||
+                    state.isVerifying ||
+                    state.progress > 0) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: LinearProgressIndicator(
@@ -173,13 +186,18 @@ class _DownloadScreenState extends State<DownloadScreen> {
                       minHeight: 12,
                       backgroundColor: AppColors.progressTrack,
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        state.isLoadError ? AppColors.errorText : AppColors.primary,
+                        state.isLoadError
+                            ? AppColors.errorText
+                            : AppColors.primary,
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '${formatModelSize(state.received)} / ${formatModelSize(state.total)}',
+                    AppLocalizations.of(context)!.downloadProgressSize(
+                      formatModelSize(state.received),
+                      formatModelSize(state.total),
+                    ),
                     style: const TextStyle(
                       fontSize: 14,
                       color: AppColors.textSecondary,
@@ -187,11 +205,15 @@ class _DownloadScreenState extends State<DownloadScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${(state.progress * 100).toStringAsFixed(1)}%',
+                    AppLocalizations.of(context)!.downloadProgressPercent(
+                      (state.progress * 100).toStringAsFixed(1),
+                    ),
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: state.isLoadError ? AppColors.errorText : AppColors.primary,
+                      color: state.isLoadError
+                          ? AppColors.errorText
+                          : AppColors.primary,
                     ),
                   ),
                   if (state.isDownloading && state.speedBytesPerSec > 0) ...[
@@ -214,13 +236,16 @@ class _DownloadScreenState extends State<DownloadScreen> {
                       icon: const Icon(Icons.stop_rounded, size: 18),
                       label: Text(
                         state.isVerifying
-                            ? AppLocalizations.of(context)!.downloadCancelVerification
+                            ? AppLocalizations.of(context)!
+                                .downloadCancelVerification
                             : AppLocalizations.of(context)!.downloadCancel,
                       ),
                       style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: AppColors.errorText.withValues(alpha: 0.5)),
+                        side: BorderSide(
+                            color: AppColors.errorText.withValues(alpha: 0.5)),
                         foregroundColor: AppColors.errorText,
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 24, vertical: 10),
                       ),
                     ),
                   ],
@@ -278,7 +303,8 @@ class _DownloadScreenState extends State<DownloadScreen> {
           Text(
             AppLocalizations.of(context)!.downloadPleaseWait,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+            style:
+                const TextStyle(fontSize: 14, color: AppColors.textSecondary),
           ),
           if (isLargeDownload) ...[
             const SizedBox(height: 8),
@@ -323,7 +349,8 @@ class _DownloadScreenState extends State<DownloadScreen> {
             decoration: BoxDecoration(
               color: AppColors.errorBg,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.errorText.withValues(alpha: 0.3)),
+              border:
+                  Border.all(color: AppColors.errorText.withValues(alpha: 0.3)),
             ),
             child: Text(
               display,
@@ -417,8 +444,7 @@ class DownloadErrorActions extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               side: const BorderSide(color: AppColors.divider),
               foregroundColor: AppColors.primary,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             ),
           ),
       ],
