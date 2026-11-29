@@ -6,6 +6,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 
 import 'package:be_smart_ai/screens/onboarding_screen.dart';
 import 'package:be_smart_ai/services/device_info.dart';
+import 'package:be_smart_ai/l10n/app_localizations.dart';
 
 import 'support/app_fakes.dart';
 
@@ -36,6 +37,9 @@ void main() {
 
   Widget screen() {
     return MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       home: OnboardingScreen(
         detectDevice: () async =>
             DeviceInfo(ramMB: 4096, freeStorageMB: 2048),

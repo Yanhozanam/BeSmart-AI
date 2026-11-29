@@ -255,7 +255,7 @@
     "@onboardingNoProblem": {
         "description": "Body of the offline mode page."
     },
-    "onboardingNoProblem": "No problem!\nBeSmart runs entirely on your phone.\nNo data charges, no tracking.",
+    "onboardingNoProblem": "No internet? No problem.\nBeSmart runs entirely on your phone.\nNo data charges, no tracking.",
     "@onboardingDataStaysPrivate": {
         "description": "Title of the privacy page."
     },
@@ -268,6 +268,14 @@
         "description": "Title of the model choice page."
     },
     "onboardingChooseModel": "Choose Your Model",
+    "@onboardingNext": {
+        "description": "Next button label on the onboarding carousel."
+    },
+    "onboardingNext": "Next",
+    "@onboardingContinueButton": {
+        "description": "Continue button label on the onboarding carousel."
+    },
+    "onboardingContinueButton": "Continue",
     "@onboardingPickModelSize": {
         "description": "Subtitle of the model choice page."
     },
@@ -303,7 +311,7 @@
     "@onboardingStandardRequires": {
         "description": "Warning line for the Standard tier requirement."
     },
-    "onboardingStandardRequires": "The Standard tier requires 4 GB+ RAM and 5 GB+ storage.",
+    "onboardingStandardRequires": "Standard tier requires 4 GB+ RAM and 5 GB+ storage.",
     "@settingsLanguage": {
         "description": "Section header for the language settings."
     },

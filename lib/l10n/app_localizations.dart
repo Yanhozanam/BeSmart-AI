@@ -476,7 +476,7 @@ abstract class AppLocalizations {
   /// Body of the offline mode page.
   ///
   /// In en, this message translates to:
-  /// **'No problem!\nBeSmart runs entirely on your phone.\nNo data charges, no tracking.'**
+  /// **'No internet? No problem.\nBeSmart runs entirely on your phone.\nNo data charges, no tracking.'**
   String get onboardingNoProblem;
 
   /// Title of the privacy page.
@@ -496,6 +496,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose Your Model'**
   String get onboardingChooseModel;
+
+  /// Next button label on the onboarding carousel.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get onboardingNext;
+
+  /// Continue button label on the onboarding carousel.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get onboardingContinueButton;
 
   /// Subtitle of the model choice page.
   ///
@@ -548,7 +560,7 @@ abstract class AppLocalizations {
   /// Warning line for the Standard tier requirement.
   ///
   /// In en, this message translates to:
-  /// **'The Standard tier requires 4 GB+ RAM and 5 GB+ storage.'**
+  /// **'Standard tier requires 4 GB+ RAM and 5 GB+ storage.'**
   String get onboardingStandardRequires;
 
   /// Section header for the language settings.

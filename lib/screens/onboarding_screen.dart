@@ -5,6 +5,7 @@ import '../services/model_manager.dart';
 import '../services/onboarding_controller.dart';
 import '../services/storage_service.dart';
 import '../theme/app_colors.dart';
+import '../l10n/app_localizations.dart';
 import 'chat_screen.dart';
 import 'download_screen.dart';
 
@@ -121,7 +122,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text('Next'),
+                  child: Text(AppLocalizations.of(context)!.onboardingNext),
                 )
               else ...[
                 // Download size warning
@@ -158,7 +159,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text('Continue'),
+                  child: Text(AppLocalizations.of(context)!.onboardingContinueButton),
                 ),
               ],
               const SizedBox(height: 16),
@@ -202,20 +203,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
         const SizedBox(height: 24),
-        const Text(
-          'Works Offline',
+        Text(
+          AppLocalizations.of(context)!.onboardingWorksOffline,
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
             color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 12),
-        const Text(
-          'No internet? No problem.\nBeSmart runs entirely on your phone.\nNo data charges, no tracking.',
+        Text(
+          AppLocalizations.of(context)!.onboardingNoProblem,
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 15,
             color: AppColors.textSecondary,
             height: 1.5,
@@ -243,20 +244,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
         const SizedBox(height: 24),
-        const Text(
-          'Your Data Stays Private',
+        Text(
+          AppLocalizations.of(context)!.onboardingDataStaysPrivate,
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
             color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 12),
-        const Text(
-          'All AI processing happens on-device.\nNothing leaves your phone.\nNo account needed — just download and go.',
+        Text(
+          AppLocalizations.of(context)!.onboardingAllAIProcessing,
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 15,
             color: AppColors.textSecondary,
             height: 1.5,
@@ -284,20 +285,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
         const SizedBox(height: 24),
-        const Text(
-          'Choose Your Model',
+        Text(
+          AppLocalizations.of(context)!.onboardingChooseModel,
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
             color: AppColors.textPrimary,
           ),
         ),
         const SizedBox(height: 8),
-        const Text(
-          'Pick the size that fits your phone',
+        Text(
+          AppLocalizations.of(context)!.onboardingPickModelSize,
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 14,
             color: AppColors.textSecondary,
           ),
@@ -308,11 +309,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _tierCard(ModelTier.standard),
         if (!_controller.canRunStandard) ...[
           const SizedBox(height: 8),
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'Standard tier requires 4 GB+ RAM and 5 GB+ storage.',
-              style: TextStyle(color: AppColors.warningText, fontSize: 13),
+              AppLocalizations.of(context)!.onboardingStandardRequires,
+              style: const TextStyle(color: AppColors.warningText, fontSize: 13),
               textAlign: TextAlign.center,
             ),
           ),
@@ -390,9 +391,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 color: AppColors.primary.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: const Text(
-                                'Recommended',
-                                style: TextStyle(
+                              child: Text(
+                                AppLocalizations.of(context)!.onboardingRecommended,
+                                style: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                   color: AppColors.primary,

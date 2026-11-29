@@ -206,7 +206,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get onboardingNoInternet => 'Pas d\'internet ? Aucun problème.';
 
   @override
-  String get onboardingNoProblem => 'Aucun problème !\nBeSmart fonctionne entièrement sur votre téléphone.\nAucun frais de données, aucun suivi.';
+  String get onboardingNoProblem => 'Pas d\'internet ? Aucun problème.\nBeSmart fonctionne entièrement sur votre téléphone.\nAucun frais de données, aucun suivi.';
 
   @override
   String get onboardingDataStaysPrivate => 'Vos données restent privées';
@@ -216,6 +216,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get onboardingChooseModel => 'Choisissez votre modèle';
+
+  @override
+  String get onboardingNext => 'Suivant';
+
+  @override
+  String get onboardingContinueButton => 'Continuer';
 
   @override
   String get onboardingPickModelSize => 'Choisissez la taille qui correspond à votre téléphone';

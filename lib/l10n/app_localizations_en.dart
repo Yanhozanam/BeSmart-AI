@@ -206,7 +206,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingNoInternet => 'No internet? No problem.';
 
   @override
-  String get onboardingNoProblem => 'No problem!\nBeSmart runs entirely on your phone.\nNo data charges, no tracking.';
+  String get onboardingNoProblem => 'No internet? No problem.\nBeSmart runs entirely on your phone.\nNo data charges, no tracking.';
 
   @override
   String get onboardingDataStaysPrivate => 'Your Data Stays Private';
@@ -216,6 +216,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingChooseModel => 'Choose Your Model';
+
+  @override
+  String get onboardingNext => 'Next';
+
+  @override
+  String get onboardingContinueButton => 'Continue';
 
   @override
   String get onboardingPickModelSize => 'Pick the size that fits your phone';
@@ -242,7 +248,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingStandardStorage => '5 GB+ storage';
 
   @override
-  String get onboardingStandardRequires => 'The Standard tier requires 4 GB+ RAM and 5 GB+ storage.';
+  String get onboardingStandardRequires => 'Standard tier requires 4 GB+ RAM and 5 GB+ storage.';
 
   @override
   String get settingsLanguage => 'Language';
