@@ -87,8 +87,8 @@ void main() {
 
     _expectNoMockText(tester);
     expect(find.text('Retry'), findsOneWidget);
-    expect(find.textContaining('Continue with', findRichText: true),
-        findsNothing);
+    expect(
+        find.textContaining('Continue with', findRichText: true), findsNothing);
   });
 
   testWidgets('the download generic-error state offers no mock fallback',
@@ -113,7 +113,11 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<ModelProvider>.value(
         value: provider,
-        child: const MaterialApp(home: SettingsScreen()),
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SettingsScreen(),
+        ),
       ),
     );
     // The Debug Info section creates a fresh future on every build, so
