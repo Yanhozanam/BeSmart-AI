@@ -120,6 +120,10 @@
         "description": "Prompt sent by the essay suggestion chip."
     },
     "chatSuggestionHelpWriteEssayPrompt": "Help me write an essay about ",
+    "@chatMessageLabel": {
+        "description": "Label of the user message header."
+    },
+    "chatMessageLabel": "Message",
     "@chatEditMessage": {
         "description": "Edit action label on a chat message."
     },

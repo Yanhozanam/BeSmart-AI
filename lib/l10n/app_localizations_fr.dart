@@ -101,6 +101,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatSuggestionHelpWriteEssayPrompt => 'Aidez-moi à écrire une dissertation sur ';
 
   @override
+  String get chatMessageLabel => 'Message';
+
+  @override
   String get chatEditMessage => 'Modifier';
 
   @override

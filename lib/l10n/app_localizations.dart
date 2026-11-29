@@ -275,6 +275,12 @@ abstract class AppLocalizations {
   /// **'Help me write an essay about '**
   String get chatSuggestionHelpWriteEssayPrompt;
 
+  /// Label of the user message header.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get chatMessageLabel;
+
   /// Edit action label on a chat message.
   ///
   /// In en, this message translates to:

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/message.dart';
 import '../theme/app_colors.dart';
+import '../l10n/app_localizations.dart';
 
 class MessageBubble extends StatelessWidget {
   final Message message;
@@ -52,7 +53,7 @@ class MessageBubble extends StatelessWidget {
                       _buildUserAvatar(),
                       const SizedBox(width: 10),
                       Text(
-                        'Message',
+                        AppLocalizations.of(context)!.chatMessageLabel,
                         style: const TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 16,
@@ -77,9 +78,9 @@ class MessageBubble extends StatelessWidget {
                   if (onEdit != null)
                     ListTile(
                       leading: const Icon(Icons.edit_rounded, color: AppColors.primary, size: 20),
-                      title: const Text(
-                        'Edit',
-                        style: TextStyle(color: AppColors.textPrimary, fontSize: 15),
+                      title: Text(
+                        AppLocalizations.of(context)!.chatEditMessage,
+                        style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
                       ),
                       dense: true,
                       onTap: () {
@@ -90,9 +91,9 @@ class MessageBubble extends StatelessWidget {
                   if (onDelete != null)
                     ListTile(
                       leading: const Icon(Icons.delete_outline_rounded, color: AppColors.errorText, size: 20),
-                      title: const Text(
-                        'Delete',
-                        style: TextStyle(color: AppColors.errorText, fontSize: 15),
+                      title: Text(
+                        AppLocalizations.of(context)!.chatDelete,
+                        style: const TextStyle(color: AppColors.errorText, fontSize: 15),
                       ),
                       dense: true,
                       onTap: () {
@@ -102,19 +103,19 @@ class MessageBubble extends StatelessWidget {
                           builder: (dCtx) => AlertDialog(
                             backgroundColor: AppColors.surface,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                            title: const Text('Delete message?', style: TextStyle(color: AppColors.textPrimary)),
-                            content: const Text('This cannot be undone.', style: TextStyle(color: AppColors.textSecondary)),
+                            title: Text(AppLocalizations.of(dCtx)!.chatDeleteMessage, style: const TextStyle(color: AppColors.textPrimary)),
+                            content: Text(AppLocalizations.of(dCtx)!.chatDeleteMessageContent, style: const TextStyle(color: AppColors.textSecondary)),
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(dCtx),
-                                child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+                                child: Text(AppLocalizations.of(dCtx)!.chatCancel, style: const TextStyle(color: AppColors.textSecondary)),
                               ),
                               TextButton(
                                 onPressed: () {
                                   Navigator.pop(dCtx);
                                   onDelete?.call();
                                 },
-                                child: const Text('Delete', style: TextStyle(color: AppColors.errorText)),
+                                child: Text(AppLocalizations.of(dCtx)!.chatDelete, style: const TextStyle(color: AppColors.errorText)),
                               ),
                             ],
                           ),
@@ -210,7 +211,7 @@ class MessageBubble extends StatelessWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          _getAcknowledgment(message.content),
+                          _getAcknowledgment(context, message.content),
                           style: const TextStyle(
                             color: AppColors.textOnCard,
                             fontSize: 14,
@@ -228,7 +229,7 @@ class MessageBubble extends StatelessWidget {
                           ),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
-                          tooltip: 'Regenerate',
+                          tooltip: AppLocalizations.of(context)!.chatRegenerate,
                         ),
                       ],
                     ],
@@ -275,7 +276,7 @@ class MessageBubble extends StatelessWidget {
                           ),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
-                          tooltip: 'Copy',
+                          tooltip: AppLocalizations.of(context)!.chatCopy,
                         ),
                       ],
                     ),
@@ -315,7 +316,7 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
-  String _getAcknowledgment(String content) {
+  String _getAcknowledgment(BuildContext context, String content) {
     // Simple acknowledgment based on content patterns
     final lower = content.toLowerCase().trim();
     if (lower.startsWith('no problem') ||
@@ -329,7 +330,7 @@ class MessageBubble extends StatelessWidget {
       return content.split(' ').take(3).join(' ');
     }
     // Default acknowledgment
-    return 'No problem!';
+    return AppLocalizations.of(context)!.chatNoProblem;
   }
 
   List<TextSpan> _parseBoldText(String text) {
@@ -370,7 +371,7 @@ class MessageBubble extends StatelessWidget {
     Clipboard.setData(ClipboardData(text: message.content));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('Copied to clipboard'),
+        content: Text(AppLocalizations.of(context)!.chatCopiedToClipboard),
         duration: const Duration(seconds: 1),
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),

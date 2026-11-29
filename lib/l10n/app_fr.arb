@@ -120,6 +120,10 @@
         "description": "Prompt envoyé par la suggestion de dissertation."
     },
     "chatSuggestionHelpWriteEssayPrompt": "Aidez-moi à écrire une dissertation sur ",
+    "@chatMessageLabel": {
+        "description": "Libellé du titre du message utilisateur."
+    },
+    "chatMessageLabel": "Message",
     "@chatEditMessage": {
         "description": "Libellé de l'action de modification d'un message."
     },
