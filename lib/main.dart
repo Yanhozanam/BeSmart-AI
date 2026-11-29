@@ -220,14 +220,14 @@ class _StartupLoadingScreen extends StatelessWidget {
           children: [
             const CircularProgressIndicator(),
             const SizedBox(height: 16),
-            const Text('Getting BeSmart ready…'),
+            Text(AppLocalizations.of(context)!.appStartupLoading),
             if (isSlow) ...[
               const SizedBox(height: 16),
-              const Text('Taking longer than usual'),
+              Text(AppLocalizations.of(context)!.appStartupSlowLoad),
               const SizedBox(height: 8),
               TextButton(
                 onPressed: isRetrying ? null : onRetry,
-                child: const Text('Retry'),
+                child: Text(AppLocalizations.of(context)!.appStartupRetry),
               ),
             ],
           ],
