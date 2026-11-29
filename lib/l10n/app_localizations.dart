@@ -461,6 +461,18 @@ abstract class AppLocalizations {
   /// **'Download interrupted.\nTap Retry to try again.'**
   String get downloadInterrupted;
 
+  /// Status line shown while a download is in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Please wait, BeSmart is getting ready.\nMake sure you are connected to good WiFi.'**
+  String get downloadPleaseWait;
+
+  /// Cancel action label for the verification step.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel verification'**
+  String get downloadCancelVerification;
+
   /// Title of the onboarding page about offline mode.
   ///
   /// In en, this message translates to:

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../config/model_config.dart';
+import '../l10n/app_localizations.dart';
 import '../services/download_api.dart';
 import '../services/download_controller.dart';
 import '../services/model_manager.dart' show ModelManager;
@@ -109,12 +110,12 @@ class _DownloadScreenState extends State<DownloadScreen> {
             builder: (ctx) => AlertDialog(
               backgroundColor: AppColors.surface,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: const Text('Cancel download?', style: TextStyle(color: AppColors.textPrimary)),
-              content: const Text('The download will be cancelled and you can retry later.', style: TextStyle(color: AppColors.textSecondary)),
+              title: Text(AppLocalizations.of(context)!.downloadCancelDownload, style: const TextStyle(color: AppColors.textPrimary)),
+              content: Text(AppLocalizations.of(context)!.downloadCancelDownloadMessage, style: const TextStyle(color: AppColors.textSecondary)),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Keep downloading', style: TextStyle(color: AppColors.primary)),
+                  child: Text(AppLocalizations.of(context)!.downloadKeepDownloading, style: const TextStyle(color: AppColors.primary)),
                 ),
                 TextButton(
                   onPressed: () {
@@ -122,7 +123,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
                     Navigator.pop(ctx);
                     Navigator.pop(context);
                   },
-                  child: const Text('Cancel', style: TextStyle(color: AppColors.errorText)),
+                  child: Text(AppLocalizations.of(context)!.downloadCancel, style: const TextStyle(color: AppColors.errorText)),
                 ),
               ],
             ),
@@ -153,9 +154,9 @@ class _DownloadScreenState extends State<DownloadScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                const Text(
-                  'Setting up BeSmart',
-                  style: TextStyle(
+                Text(
+                  AppLocalizations.of(context)!.downloadSettingUp,
+                  style: const TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
@@ -212,7 +213,9 @@ class _DownloadScreenState extends State<DownloadScreen> {
                       onPressed: () => _controller.cancel(),
                       icon: const Icon(Icons.stop_rounded, size: 18),
                       label: Text(
-                        state.isVerifying ? 'Cancel verification' : 'Cancel',
+                        state.isVerifying
+                            ? AppLocalizations.of(context)!.downloadCancelVerification
+                            : AppLocalizations.of(context)!.downloadCancel,
                       ),
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: AppColors.errorText.withValues(alpha: 0.5)),
@@ -242,44 +245,40 @@ class _DownloadScreenState extends State<DownloadScreen> {
     bool isLargeDownload,
   ) {
     if (state.isVerifying) {
-      return const Text(
-        'Verifying the installed model...\n'
-        'This checks the file already on your phone.',
+      return Text(
+        AppLocalizations.of(context)!.downloadVerifying,
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
       );
     }
     if (state.hasError && state.isLoadError) {
-      return const Text(
-        'Model downloaded but could not be loaded.\n'
-        'Your device may not have enough memory.',
+      return Text(
+        AppLocalizations.of(context)!.downloadLoadFailed,
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
       );
     }
     if (state.hasError && state.isTrustError) {
-      return const Text(
-        'The installed model failed its integrity check.\n'
-        'Tap Retry to download a clean copy.',
+      return Text(
+        AppLocalizations.of(context)!.downloadIntegrityFailed,
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
       );
     }
     if (state.hasError) {
-      return const Text(
-        'Download interrupted.\nTap Retry to try again.',
+      return Text(
+        AppLocalizations.of(context)!.downloadInterrupted,
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
       );
     }
     if (state.isDownloading) {
       return Column(
         children: [
-          const Text(
-            'Please wait, BeSmart is getting ready.\n'
-            'Make sure you\'re connected to good WiFi.',
+          Text(
+            AppLocalizations.of(context)!.downloadPleaseWait,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+            style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
           ),
           if (isLargeDownload) ...[
             const SizedBox(height: 8),
@@ -290,8 +289,9 @@ class _DownloadScreenState extends State<DownloadScreen> {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                'Large download (~${ModelConfig.displaySizeForTier(state.tier)}). '
-                'WiFi strongly recommended.',
+                AppLocalizations.of(context)!.downloadLargeDownload(
+                  ModelConfig.displaySizeForTier(state.tier),
+                ),
                 style: const TextStyle(
                   fontSize: 12,
                   color: AppColors.warningText,
@@ -304,11 +304,10 @@ class _DownloadScreenState extends State<DownloadScreen> {
         ],
       );
     }
-    return const Text(
-      'Preparing your AI model...\n'
-      'Make sure you\'re connected to good WiFi.',
+    return Text(
+      AppLocalizations.of(context)!.downloadPreparingModel,
       textAlign: TextAlign.center,
-      style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+      style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
     );
   }
 
@@ -383,7 +382,7 @@ class DownloadErrorActions extends StatelessWidget {
           FilledButton.icon(
             onPressed: isDownloading ? null : onRetry,
             icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Retry'),
+            label: Text(AppLocalizations.of(context)!.downloadRetryButton),
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: AppColors.background,
@@ -401,7 +400,7 @@ class DownloadErrorActions extends StatelessWidget {
         FilledButton.icon(
           onPressed: isDownloading || isVerifying ? null : onRetry,
           icon: const Icon(Icons.refresh_rounded),
-          label: const Text('Retry'),
+          label: Text(AppLocalizations.of(context)!.downloadRetryButton),
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.primary,
             foregroundColor: AppColors.background,
@@ -414,7 +413,7 @@ class DownloadErrorActions extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: isDownloading || isVerifying ? null : onVerify,
             icon: const Icon(Icons.fact_check_rounded),
-            label: const Text('Verify existing file'),
+            label: Text(AppLocalizations.of(context)!.downloadVerifyExisting),
             style: OutlinedButton.styleFrom(
               side: const BorderSide(color: AppColors.divider),
               foregroundColor: AppColors.primary,

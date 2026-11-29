@@ -244,6 +244,14 @@
         "description": "Message pour un téléchargement interrompu."
     },
     "downloadInterrupted": "Téléchargement interrompu.\nAppuyez sur « Réessayer » pour réessayer.",
+    "@downloadPleaseWait": {
+        "description": "Statut affiché pendant un téléchargement en cours."
+    },
+    "downloadPleaseWait": "Veuillez patienter, BeSmart se prépare.\nAssurez-vous d’etre connecté au bon réseau WiFi.",
+    "@downloadCancelVerification": {
+        "description": "Libellé de l’action d’annulation pour l’étape de vérification."
+    },
+    "downloadCancelVerification": "Annuler la vérification",
     "@onboardingWorksOffline": {
         "description": "Titre de la page d'onboarding sur le mode hors ligne."
     },

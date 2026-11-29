@@ -7,6 +7,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:provider/provider.dart';
 
 import 'package:be_smart_ai/config/model_config.dart';
+import 'package:be_smart_ai/l10n/app_localizations.dart';
 import 'package:be_smart_ai/providers/model_provider.dart';
 import 'package:be_smart_ai/screens/download_screen.dart';
 import 'package:be_smart_ai/screens/settings_screen.dart';
@@ -45,6 +46,9 @@ void _expectNoMockText(WidgetTester tester) {
 
 Widget _actions({required bool isLoadError}) {
   return MaterialApp(
+    locale: const Locale('en'),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
     home: Scaffold(
       body: DownloadErrorActions(
         isLoadError: isLoadError,

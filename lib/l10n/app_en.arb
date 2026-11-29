@@ -244,6 +244,14 @@
         "description": "Message for an interrupted download."
     },
     "downloadInterrupted": "Download interrupted.\nTap Retry to try again.",
+    "@downloadPleaseWait": {
+        "description": "Status line shown while a download is in progress."
+    },
+    "downloadPleaseWait": "Please wait, BeSmart is getting ready.\nMake sure you are connected to good WiFi.",
+    "@downloadCancelVerification": {
+        "description": "Cancel action label for the verification step."
+    },
+    "downloadCancelVerification": "Cancel verification",
     "@onboardingWorksOffline": {
         "description": "Title of the onboarding page about offline mode."
     },

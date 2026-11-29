@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:be_smart_ai/config/model_config.dart';
+import 'package:be_smart_ai/l10n/app_localizations.dart';
 import 'package:be_smart_ai/screens/download_screen.dart';
 import 'package:be_smart_ai/services/model_manager.dart';
 
@@ -19,6 +20,9 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: DownloadScreen(
           manager: api,
           partialSize: (tier) async => null,

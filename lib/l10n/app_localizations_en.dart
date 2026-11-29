@@ -200,6 +200,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadInterrupted => 'Download interrupted.\nTap Retry to try again.';
 
   @override
+  String get downloadPleaseWait => 'Please wait, BeSmart is getting ready.\nMake sure you are connected to good WiFi.';
+
+  @override
+  String get downloadCancelVerification => 'Cancel verification';
+
+  @override
   String get onboardingWorksOffline => 'Works Offline';
 
   @override
