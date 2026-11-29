@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config/model_config.dart';
+import '../l10n/app_localizations.dart';
 import '../providers/chat_provider.dart';
 import '../providers/model_provider.dart';
 import '../services/model_service.dart';
@@ -94,19 +95,31 @@ class _ChatScreenState extends State<ChatScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Clear Chat', style: TextStyle(color: AppColors.textPrimary)),
-        content: const Text('Delete all messages? This cannot be undone.', style: TextStyle(color: AppColors.textSecondary)),
+        title: Text(
+          AppLocalizations.of(context)!.chatClearChat,
+          style: const TextStyle(color: AppColors.textPrimary),
+        ),
+        content: Text(
+          AppLocalizations.of(context)!.chatClearChatMessage,
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+            child: Text(
+              AppLocalizations.of(context)!.chatCancel,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
           ),
           TextButton(
             onPressed: () {
               _provider.clearChat();
               Navigator.pop(ctx);
             },
-            child: const Text('Clear', style: TextStyle(color: AppColors.errorText)),
+            child: Text(
+              AppLocalizations.of(context)!.chatClear,
+              style: const TextStyle(color: AppColors.errorText),
+            ),
           ),
         ],
       ),
@@ -151,7 +164,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _removeAttachSheet();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$type attachment coming soon'),
+        content: Text(AppLocalizations.of(context)!.chatAttachmentComingSoon(type)),
         duration: const Duration(seconds: 1),
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -159,11 +172,11 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  String _getGreeting() {
+  String _getGreeting(BuildContext context) {
     final hour = DateTime.now().hour;
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
+    if (hour < 12) return AppLocalizations.of(context)!.chatGreetingMorning;
+    if (hour < 17) return AppLocalizations.of(context)!.chatGreetingAfternoon;
+    return AppLocalizations.of(context)!.chatGreetingEvening;
   }
 
   void _showModelOptions(BuildContext context, bool isError) {
@@ -210,7 +223,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     );
                   },
                   icon: Icon(isError ? Icons.refresh : Icons.download),
-                  label: Text(isError ? 'Reload Model' : 'Download Model'),
+                  label: Text(isError ? AppLocalizations.of(context)!.chatReloadModel : AppLocalizations.of(context)!.chatDownloadModel),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: AppColors.background,
@@ -233,7 +246,9 @@ class _ChatScreenState extends State<ChatScreen> {
                     side: const BorderSide(color: AppColors.divider),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
-                  child: const Text('Open Settings'),
+                  child: Text(
+                    AppLocalizations.of(context)!.chatOpenSettings,
+                  ),
                 ),
               ),
             ],
@@ -259,9 +274,9 @@ class _ChatScreenState extends State<ChatScreen> {
             );
           },
         ),
-        title: const Text(
-          'Study with BeSmart',
-          style: TextStyle(
+        title: Text(
+          AppLocalizations.of(context)!.chatTitle,
+          style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.w600,
@@ -285,9 +300,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Menu',
-                          style: TextStyle(
+                        Text(
+                          AppLocalizations.of(context)!.chatMenu,
+                          style: const TextStyle(
                             color: AppColors.textPrimary,
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -296,7 +311,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         const SizedBox(height: 8),
                         ListTile(
                           leading: const Icon(Icons.add_rounded, color: AppColors.primary, size: 20),
-                          title: const Text('New Chat', style: TextStyle(color: AppColors.textPrimary, fontSize: 15)),
+                          title: Text(AppLocalizations.of(context)!.chatNewChat, style: const TextStyle(color: AppColors.textPrimary, fontSize: 15)),
                           dense: true,
                           onTap: () {
                             Navigator.pop(ctx);
@@ -305,7 +320,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                         ListTile(
                           leading: const Icon(Icons.settings_rounded, color: AppColors.textSecondary, size: 20),
-                          title: const Text('Settings', style: TextStyle(color: AppColors.textPrimary, fontSize: 15)),
+                          title: Text(AppLocalizations.of(context)!.chatMenuSettings, style: const TextStyle(color: AppColors.textPrimary, fontSize: 15)),
                           dense: true,
                           onTap: () {
                             Navigator.pop(ctx);
@@ -317,7 +332,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                         ListTile(
                           leading: const Icon(Icons.delete_outline_rounded, color: AppColors.errorText, size: 20),
-                          title: const Text('Clear Chat', style: TextStyle(color: AppColors.errorText, fontSize: 15)),
+                          title: Text(AppLocalizations.of(context)!.chatClearChat, style: const TextStyle(color: AppColors.errorText, fontSize: 15)),
                           dense: true,
                           onTap: () {
                             Navigator.pop(ctx);
@@ -351,7 +366,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Model error — tap to fix',
+                          AppLocalizations.of(context)!.chatModelErrorHint,
                           style: const TextStyle(color: AppColors.errorText, fontSize: 13),
                         ),
                       ),
@@ -362,7 +377,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: const Text('Fix', style: TextStyle(color: AppColors.errorText, fontWeight: FontWeight.bold, fontSize: 13)),
+                        child: Text(AppLocalizations.of(context)!.chatModelErrorAction, style: const TextStyle(color: AppColors.errorText, fontWeight: FontWeight.bold, fontSize: 13)),
                       ),
                     ],
                   ),
@@ -380,7 +395,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Model not downloaded — need AI?',
+                          AppLocalizations.of(context)!.chatModelNotDownloadedHint,
                           style: const TextStyle(color: AppColors.warningText, fontSize: 13),
                         ),
                       ),
@@ -391,7 +406,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: const Text('Download', style: TextStyle(color: AppColors.warningText, fontWeight: FontWeight.bold, fontSize: 13)),
+                        child: Text(AppLocalizations.of(context)!.chatModelDownloadAction, style: const TextStyle(color: AppColors.warningText, fontWeight: FontWeight.bold, fontSize: 13)),
                       ),
                     ],
                   ),
@@ -414,7 +429,10 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        'Downloading ${modelProvider.currentTier == ModelTier.lite ? "Lite" : "Standard"} model... ${(modelProvider.currentModel.progress * 100).toStringAsFixed(0)}%',
+                        AppLocalizations.of(context)!.chatModelDownloading(
+                          (modelProvider.currentModel.progress * 100).toStringAsFixed(0),
+                          modelProvider.currentTier == ModelTier.lite ? 'Lite' : 'Standard',
+                        ),
                         style: const TextStyle(
                           color: AppColors.downloadingText,
                           fontSize: 13,
@@ -430,7 +448,9 @@ class _ChatScreenState extends State<ChatScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   color: AppColors.primaryDim,
                   child: Text(
-                    '${modelProvider.currentTier == ModelTier.lite ? ModelConfig.liteModelName : ModelConfig.stdModelName} ready',
+                    AppLocalizations.of(context)!.chatModelReady(
+                      modelProvider.currentTier == ModelTier.lite ? ModelConfig.liteModelName : ModelConfig.stdModelName,
+                    ),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: AppColors.primary,
@@ -537,7 +557,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _getGreeting(),
+                    _getGreeting(context),
                     style: const TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w500,
@@ -545,9 +565,9 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
-                    'How can I help you study today?',
-                    style: TextStyle(
+                  Text(
+                    AppLocalizations.of(context)!.chatHowCanIHelp,
+                    style: const TextStyle(
                       fontSize: 15,
                       color: AppColors.textSecondary,
                     ),
@@ -564,26 +584,27 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildSuggestionGrid() {
+    final l10n = AppLocalizations.of(context)!;
     final suggestions = [
       _SuggestionItem(
         icon: Icons.lightbulb_outline_rounded,
-        label: 'Explain a concept',
-        prompt: 'Explain the concept of ',
+        label: l10n.chatSuggestionExplainConcept,
+        prompt: l10n.chatSuggestionExplainPrompt,
       ),
       _SuggestionItem(
         icon: Icons.summarize_rounded,
-        label: 'Summarize this text',
-        prompt: 'Summarize the following: ',
+        label: l10n.chatSuggestionSummarize,
+        prompt: l10n.chatSuggestionSummarizePrompt,
       ),
       _SuggestionItem(
         icon: Icons.quiz_rounded,
-        label: 'Quiz me on a topic',
-        prompt: 'Quiz me on the topic of ',
+        label: l10n.chatSuggestionQuiz,
+        prompt: l10n.chatSuggestionQuizPrompt,
       ),
       _SuggestionItem(
         icon: Icons.edit_note_rounded,
-        label: 'Help me write an essay',
-        prompt: 'Help me write an essay about ',
+        label: l10n.chatSuggestionHelpWriteEssay,
+        prompt: l10n.chatSuggestionHelpWriteEssayPrompt,
       ),
     ];
 
@@ -695,7 +716,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       maxLines: null,
                       minLines: 1,
                       decoration: InputDecoration(
-                        hintText: isLoading ? 'BeSmart is thinking...' : 'Ask anything...',
+                        hintText: isLoading
+                            ? AppLocalizations.of(context)!.chatThinking
+                            : AppLocalizations.of(context)!.chatAskAnything,
                         hintStyle: const TextStyle(color: AppColors.textSecondary),
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.symmetric(
@@ -762,9 +785,9 @@ class _StopGeneratingPill extends StatelessWidget {
               color: AppColors.stopPillText,
             ),
             const SizedBox(width: 8),
-            const Text(
-              'Stop generating',
-              style: TextStyle(
+            Text(
+              AppLocalizations.of(context)!.chatStopGenerating,
+              style: const TextStyle(
                 color: AppColors.stopPillText,
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
@@ -860,29 +883,30 @@ class _AttachSheetContentState extends State<_AttachSheetContent>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final items = [
       _AttachItem(
         icon: Icons.photo_library_rounded,
-        label: 'Photo',
-        description: 'Choose from gallery',
+        label: l10n.chatAttachmentPhoto,
+        description: l10n.chatAttachmentPhotoHint,
         onTap: () => widget.onAttachTap('Photo'),
       ),
       _AttachItem(
         icon: Icons.camera_alt_rounded,
-        label: 'Camera',
-        description: 'Take a photo',
+        label: l10n.chatAttachmentCamera,
+        description: l10n.chatAttachmentCameraHint,
         onTap: () => widget.onAttachTap('Camera'),
       ),
       _AttachItem(
         icon: Icons.insert_drive_file_rounded,
-        label: 'File',
-        description: 'Attach a document',
+        label: l10n.chatAttachmentFile,
+        description: l10n.chatAttachmentFileHint,
         onTap: () => widget.onAttachTap('File'),
       ),
       _AttachItem(
         icon: Icons.mic_rounded,
-        label: 'Voice',
-        description: 'Record voice message',
+        label: l10n.chatAttachmentVoice,
+        description: l10n.chatAttachmentVoiceHint,
         onTap: () => widget.onAttachTap('Voice'),
         comingSoon: true,
       ),
@@ -924,9 +948,9 @@ class _AttachSheetContentState extends State<_AttachSheetContent>
                   children: [
                     Row(
                       children: [
-                        const Text(
-                          'Add to chat',
-                          style: TextStyle(
+                        Text(
+                          AppLocalizations.of(context)!.chatAddToChat,
+                          style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textPrimary,
@@ -958,9 +982,9 @@ class _AttachSheetContentState extends State<_AttachSheetContent>
                     // Recent section
                     Row(
                       children: [
-                        const Text(
-                          'Recent',
-                          style: TextStyle(
+                        Text(
+                          AppLocalizations.of(context)!.chatRecent,
+                          style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textSecondary,
@@ -969,9 +993,9 @@ class _AttachSheetContentState extends State<_AttachSheetContent>
                         const Spacer(),
                         TextButton(
                           onPressed: _close,
-                          child: const Text(
-                            'Clear all',
-                            style: TextStyle(
+                          child: Text(
+                            AppLocalizations.of(context)!.chatClearAll,
+                            style: const TextStyle(
                               color: AppColors.primary,
                               fontSize: 13,
                             ),
@@ -986,10 +1010,10 @@ class _AttachSheetContentState extends State<_AttachSheetContent>
                         color: AppColors.background,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Center(
+                      child: Center(
                         child: Text(
-                          'No recent attachments',
-                          style: TextStyle(
+                          AppLocalizations.of(context)!.chatNoRecentAttachments,
+                          style: const TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 13,
                           ),
@@ -1013,7 +1037,7 @@ const SizedBox(height: 16),
           ? () {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: const Text('Voice input coming soon'),
+                  content: Text(AppLocalizations.of(context)!.chatVoiceComingSoon),
                   duration: const Duration(seconds: 1),
                   backgroundColor: AppColors.surface,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -1068,9 +1092,9 @@ const SizedBox(height: 16),
                   color: AppColors.warningBg,
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: const Text(
-                  'Coming soon',
-                  style: TextStyle(
+                child: Text(
+                  AppLocalizations.of(context)!.chatComingSoon,
+                  style: const TextStyle(
                     color: AppColors.warningText,
                     fontSize: 10,
                     fontWeight: FontWeight.w600,

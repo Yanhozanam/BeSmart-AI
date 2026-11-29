@@ -252,6 +252,70 @@
         "description": "Cancel action label for the verification step."
     },
     "downloadCancelVerification": "Cancel verification",
+    "@chatTitle": {
+        "description": "App bar title of the chat screen."
+    },
+    "chatTitle": "Study with BeSmart",
+    "@chatMenu": {
+        "description": "Menu section header of the chat bottom sheet."
+    },
+    "chatMenu": "Menu",
+    "@chatMenuSettings": {
+        "description": "Menu entry that opens the settings screen."
+    },
+    "chatMenuSettings": "Settings",
+    "@chatComingSoon": {
+        "description": "Coming soon badge for an unavailable attach option."
+    },
+    "chatComingSoon": "Coming soon",
+    "@chatAddToChat": {
+        "description": "Title of the attach sheet."
+    },
+    "chatAddToChat": "Add to chat",
+    "@chatRecent": {
+        "description": "Section header for recent attachments."
+    },
+    "chatRecent": "Recent",
+    "@chatModelErrorHint": {
+        "description": "Chat model-error banner line."
+    },
+    "chatModelErrorHint": "Model error — tap to fix",
+    "@chatModelNotDownloadedHint": {
+        "description": "Chat model-not-downloaded banner line."
+    },
+    "chatModelNotDownloadedHint": "Model not downloaded — need AI?",
+    "@chatAttachmentPhoto": {
+        "description": "Attach tile label for photos."
+    },
+    "chatAttachmentPhoto": "Photo",
+    "@chatAttachmentPhotoHint": {
+        "description": "Attach tile description for photos."
+    },
+    "chatAttachmentPhotoHint": "Choose from gallery",
+    "@chatAttachmentCamera": {
+        "description": "Attach tile label for the camera."
+    },
+    "chatAttachmentCamera": "Camera",
+    "@chatAttachmentCameraHint": {
+        "description": "Attach tile description for the camera."
+    },
+    "chatAttachmentCameraHint": "Take a photo",
+    "@chatAttachmentFile": {
+        "description": "Attach tile label for files."
+    },
+    "chatAttachmentFile": "File",
+    "@chatAttachmentFileHint": {
+        "description": "Attach tile description for files."
+    },
+    "chatAttachmentFileHint": "Attach a document",
+    "@chatAttachmentVoice": {
+        "description": "Attach tile label for voice."
+    },
+    "chatAttachmentVoice": "Voice",
+    "@chatAttachmentVoiceHint": {
+        "description": "Attach tile description for voice."
+    },
+    "chatAttachmentVoiceHint": "Record voice message",
     "@onboardingWorksOffline": {
         "description": "Title of the onboarding page about offline mode."
     },

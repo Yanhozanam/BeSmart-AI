@@ -473,6 +473,102 @@ abstract class AppLocalizations {
   /// **'Cancel verification'**
   String get downloadCancelVerification;
 
+  /// App bar title of the chat screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Study with BeSmart'**
+  String get chatTitle;
+
+  /// Menu section header of the chat bottom sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Menu'**
+  String get chatMenu;
+
+  /// Menu entry that opens the settings screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get chatMenuSettings;
+
+  /// Coming soon badge for an unavailable attach option.
+  ///
+  /// In en, this message translates to:
+  /// **'Coming soon'**
+  String get chatComingSoon;
+
+  /// Title of the attach sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to chat'**
+  String get chatAddToChat;
+
+  /// Section header for recent attachments.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get chatRecent;
+
+  /// Chat model-error banner line.
+  ///
+  /// In en, this message translates to:
+  /// **'Model error — tap to fix'**
+  String get chatModelErrorHint;
+
+  /// Chat model-not-downloaded banner line.
+  ///
+  /// In en, this message translates to:
+  /// **'Model not downloaded — need AI?'**
+  String get chatModelNotDownloadedHint;
+
+  /// Attach tile label for photos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get chatAttachmentPhoto;
+
+  /// Attach tile description for photos.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose from gallery'**
+  String get chatAttachmentPhotoHint;
+
+  /// Attach tile label for the camera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get chatAttachmentCamera;
+
+  /// Attach tile description for the camera.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo'**
+  String get chatAttachmentCameraHint;
+
+  /// Attach tile label for files.
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get chatAttachmentFile;
+
+  /// Attach tile description for files.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach a document'**
+  String get chatAttachmentFileHint;
+
+  /// Attach tile label for voice.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice'**
+  String get chatAttachmentVoice;
+
+  /// Attach tile description for voice.
+  ///
+  /// In en, this message translates to:
+  /// **'Record voice message'**
+  String get chatAttachmentVoiceHint;
+
   /// Title of the onboarding page about offline mode.
   ///
   /// In en, this message translates to:

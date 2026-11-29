@@ -252,6 +252,70 @@
         "description": "Libellé de l’action d’annulation pour l’étape de vérification."
     },
     "downloadCancelVerification": "Annuler la vérification",
+    "@chatTitle": {
+        "description": "Titre de la barre d'applications du chat."
+    },
+    "chatTitle": "Study with BeSmart",
+    "@chatMenu": {
+        "description": "Titre de la section Menu de l'onglet de discussion."
+    },
+    "chatMenu": "Menu",
+    "@chatMenuSettings": {
+        "description": "Entrée de menu ouvrant les paramètres."
+    },
+    "chatMenuSettings": "Settings",
+    "@chatComingSoon": {
+        "description": "Badge « Bientôt disponible » pour une option d'attache indisponible."
+    },
+    "chatComingSoon": "Bientôt disponible",
+    "@chatAddToChat": {
+        "description": "Titre de l'onglet d'attache."
+    },
+    "chatAddToChat": "Ajouter à la discussion",
+    "@chatRecent": {
+        "description": "Titre de la section Pièces jointes récentes."
+    },
+    "chatRecent": "Récent",
+    "@chatModelErrorHint": {
+        "description": "Ligne de la bannière de chat pour l'erreur de modèle."
+    },
+    "chatModelErrorHint": "Erreur de modèle — appuyez pour corriger",
+    "@chatModelNotDownloadedHint": {
+        "description": "Ligne de la bannière de chat pour le modèle non téléchargé."
+    },
+    "chatModelNotDownloadedHint": "Modèle non téléchargé — besoin d'IA ?",
+    "@chatAttachmentPhoto": {
+        "description": "Libellé de la tuile d'attache pour les photos."
+    },
+    "chatAttachmentPhoto": "Photo",
+    "@chatAttachmentPhotoHint": {
+        "description": "Description de la tuile d'attache pour les photos."
+    },
+    "chatAttachmentPhotoHint": "Choisir dans la galerie",
+    "@chatAttachmentCamera": {
+        "description": "Libellé de la tuile d'attache pour la caméra."
+    },
+    "chatAttachmentCamera": "Camera",
+    "@chatAttachmentCameraHint": {
+        "description": "Description de la tuile d'attache pour la caméra."
+    },
+    "chatAttachmentCameraHint": "Prendre une photo",
+    "@chatAttachmentFile": {
+        "description": "Libellé de la tuile d'attache pour les fichiers."
+    },
+    "chatAttachmentFile": "File",
+    "@chatAttachmentFileHint": {
+        "description": "Description de la tuile d'attache pour les fichiers."
+    },
+    "chatAttachmentFileHint": "Joindre un document",
+    "@chatAttachmentVoice": {
+        "description": "Libellé de la tuile d'attache pour la voix."
+    },
+    "chatAttachmentVoice": "Voice",
+    "@chatAttachmentVoiceHint": {
+        "description": "Description de la tuile d'attache pour la voix."
+    },
+    "chatAttachmentVoiceHint": "Enregistrer un message vocal",
     "@onboardingWorksOffline": {
         "description": "Titre de la page d'onboarding sur le mode hors ligne."
     },

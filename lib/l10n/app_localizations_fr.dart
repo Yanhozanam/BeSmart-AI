@@ -206,6 +206,54 @@ class AppLocalizationsFr extends AppLocalizations {
   String get downloadCancelVerification => 'Annuler la vérification';
 
   @override
+  String get chatTitle => 'Study with BeSmart';
+
+  @override
+  String get chatMenu => 'Menu';
+
+  @override
+  String get chatMenuSettings => 'Settings';
+
+  @override
+  String get chatComingSoon => 'Bientôt disponible';
+
+  @override
+  String get chatAddToChat => 'Ajouter à la discussion';
+
+  @override
+  String get chatRecent => 'Récent';
+
+  @override
+  String get chatModelErrorHint => 'Erreur de modèle — appuyez pour corriger';
+
+  @override
+  String get chatModelNotDownloadedHint => 'Modèle non téléchargé — besoin d\'IA ?';
+
+  @override
+  String get chatAttachmentPhoto => 'Photo';
+
+  @override
+  String get chatAttachmentPhotoHint => 'Choisir dans la galerie';
+
+  @override
+  String get chatAttachmentCamera => 'Camera';
+
+  @override
+  String get chatAttachmentCameraHint => 'Prendre une photo';
+
+  @override
+  String get chatAttachmentFile => 'File';
+
+  @override
+  String get chatAttachmentFileHint => 'Joindre un document';
+
+  @override
+  String get chatAttachmentVoice => 'Voice';
+
+  @override
+  String get chatAttachmentVoiceHint => 'Enregistrer un message vocal';
+
+  @override
   String get onboardingWorksOffline => 'Fonctionne hors ligne';
 
   @override
