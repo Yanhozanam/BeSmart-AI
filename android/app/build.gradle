@@ -4,6 +4,16 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// Release signing: when android/key.properties exists (CI creates it from
+// GitHub secrets, or you create it locally) the APK is signed with YOUR
+// permanent key, so students can install updates over older versions.
+// Without it the build falls back to the debug key (fine for quick tests).
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
 android {
     namespace "com.besmartai.app"
     ndkVersion "28.2.13676358"
@@ -22,13 +32,26 @@ android {
         applicationId "com.besmartai.app"
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName "1.0.0"
+        // Taken from pubspec.yaml "version" or from the flags
+        // --build-number / --build-name (CI sets them on every build).
+        versionCode flutter.versionCode
+        versionName flutter.versionName
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+            }
+        }
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.debug
+            signingConfig keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

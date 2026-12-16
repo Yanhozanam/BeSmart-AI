@@ -64,8 +64,54 @@ jobs:
         run: |
           sed -i 's/org.gradle.jvmargs=-Xmx[0-9]*m/org.gradle.jvmargs=-Xmx4g/' android/gradle.properties
 
+      - name: Run unit tests (prompt builder, identity matcher, markdown)
+        run: flutter test test/prompt_builder_test.dart test/identity_interceptor_test.dart test/simple_markdown_test.dart
+
+      - name: Prepare release signing (uses your key when the secrets exist)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/android/release-keystore.jks"
+            {
+              echo "storeFile=$GITHUB_WORKSPACE/android/release-keystore.jks"
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > "$GITHUB_WORKSPACE/android/key.properties"
+            echo "SIGNING=release key" >> $GITHUB_ENV
+          else
+            echo "No signing secrets found: building with the DEBUG key (updates will not install over older builds)."
+            echo "SIGNING=debug key" >> $GITHUB_ENV
+          fi
+
+      - name: Work out the app version
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//; s/+.*//' | tr -d '\r')
+          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+
       - name: Build release APKs (split per ABI)
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release --split-per-abi --build-name=$APP_VERSION --build-number=${{ github.run_number }}
+
+      - name: Write checksums and release notes
+        run: |
+          cd build/app/outputs/flutter-apk
+          sha256sum app-arm64-v8a-release.apk app-x86_64-release.apk > SHA256SUMS.txt
+          {
+            echo "BeSmart AI $APP_VERSION (build ${{ github.run_number }})"
+            echo
+            echo "Signed with: $SIGNING"
+            echo
+            echo "Install **app-arm64-v8a-release.apk** on normal Android phones."
+            echo
+            echo "SHA-256 checksums:"
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } > "$GITHUB_WORKSPACE/release_notes.md"
 
       - name: Upload arm64 APK (for phones)
         uses: actions/upload-artifact@v4
@@ -83,12 +129,14 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v1
         with:
-          tag_name: v${{ github.run_number }}
-          name: Build ${{ github.run_number }}
+          tag_name: v${{ env.APP_VERSION }}-build.${{ github.run_number }}
+          name: BeSmart AI ${{ env.APP_VERSION }} (build ${{ github.run_number }})
+          body_path: release_notes.md
           draft: false
           prerelease: false
           files: |
             build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
             build/app/outputs/flutter-apk/app-x86_64-release.apk
+            build/app/outputs/flutter-apk/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

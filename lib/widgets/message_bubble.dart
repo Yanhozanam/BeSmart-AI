@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/message.dart';
 import '../theme/app_colors.dart';
+import 'markdown_text.dart';
 
 class MessageBubble extends StatelessWidget {
   final Message message;
@@ -179,7 +180,6 @@ class MessageBubble extends StatelessWidget {
 
   Widget _buildAiMessage(BuildContext context) {
     final displayText = message.isStreaming ? '${message.content}▌' : message.content;
-    final parsedSpans = _parseBoldText(displayText);
 
     return Padding(
       padding: const EdgeInsets.only(left: 16.0, right: 16.0, top: 8.0, bottom: 8.0),
@@ -234,17 +234,16 @@ class MessageBubble extends StatelessWidget {
                     ],
                   ),
                 ),
-                // Body text with bold inline terms
+                // Body text with Markdown (headings, lists, code, bold, italic)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  child: RichText(
-                    text: TextSpan(
-                      style: const TextStyle(
-                        color: AppColors.textOnCard,
-                        fontSize: 13.0,
-                        height: 1.55,
-                      ),
-                      children: parsedSpans,
+                  child: MarkdownText(
+                    text: displayText,
+                    boldColor: AppColors.textOnCardSecondary,
+                    style: const TextStyle(
+                      color: AppColors.textOnCard,
+                      fontSize: 14.0,
+                      height: 1.55,
                     ),
                   ),
                 ),
@@ -330,40 +329,6 @@ class MessageBubble extends StatelessWidget {
     }
     // Default acknowledgment
     return 'No problem!';
-  }
-
-  List<TextSpan> _parseBoldText(String text) {
-    final spans = <TextSpan>[];
-    final regex = RegExp(r'\*\*(.*?)\*\*');
-    int lastEnd = 0;
-
-    for (final match in regex.allMatches(text)) {
-      // Add text before the bold part
-      if (match.start > lastEnd) {
-        spans.add(TextSpan(text: text.substring(lastEnd, match.start)));
-      }
-      // Add the bold part
-      spans.add(TextSpan(
-        text: match.group(1),
-        style: const TextStyle(
-          fontWeight: FontWeight.w700,
-          color: AppColors.textOnCardSecondary,
-        ),
-      ));
-      lastEnd = match.end;
-    }
-
-    // Add remaining text
-    if (lastEnd < text.length) {
-      spans.add(TextSpan(text: text.substring(lastEnd)));
-    }
-
-    // If no bold markers found, return plain text
-    if (spans.isEmpty) {
-      spans.add(TextSpan(text: text));
-    }
-
-    return spans;
   }
 
   void _copyToClipboard(BuildContext context) {

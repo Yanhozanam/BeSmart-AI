@@ -24,3 +24,8 @@ android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
 llama.cpp/
 # Build artifacts
 packages/llamafu/android/.cxx/
+
+# Release signing secrets - never commit these
+*.jks
+*.keystore
+android/key.properties
