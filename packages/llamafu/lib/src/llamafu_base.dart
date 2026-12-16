@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:math' show Random;
 import 'package:ffi/ffi.dart';
 import 'llamafu_bindings.dart' as bindings;
 
@@ -14,6 +15,13 @@ class Llamafu {
   static const int maxTokens = 8192;
   static const double minTemperature = 0.0;
   static const double maxTemperature = 2.0;
+
+  static final Random _random = Random();
+
+  /// A new non-zero seed for every generation. With seed 0 the native code
+  /// falls back to the fixed seed 42, which made "Regenerate" return the same
+  /// answer every time.
+  static int _newSeed() => _random.nextInt(0x7FFFFFFE) + 1;
 
   static bool _isValidFilePath(String filePath) => true;
 
@@ -105,7 +113,7 @@ class Llamafu {
     params.ref.mirostat = 0;
     params.ref.mirostat_tau = 5.0;
     params.ref.mirostat_eta = 0.1;
-    params.ref.seed = 0;
+    params.ref.seed = _newSeed();
     params.ref.grammar_str = nullptr;
     params.ref.grammar_root = nullptr;
 
@@ -170,7 +178,7 @@ class Llamafu {
     params.ref.mirostat = 0;
     params.ref.mirostat_tau = 5.0;
     params.ref.mirostat_eta = 0.1;
-    params.ref.seed = 0;
+    params.ref.seed = _newSeed();
     params.ref.grammar_str = nullptr;
     params.ref.grammar_root = nullptr;
 

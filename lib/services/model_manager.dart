@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import '../config/model_config.dart';
 import 'device_info.dart';
@@ -104,7 +105,7 @@ class ModelManager {
     if (!await modelFile.exists()) return false;
     try {
       final size = await modelFile.length();
-      return size >= ModelConfig.expectedSizeBytesForTier(tier) - 1024;
+      return size == ModelConfig.expectedSizeBytesForTier(tier);
     } catch (_) {
       return false;
     }
@@ -128,7 +129,7 @@ class ModelManager {
       final modelFile = File(modelPath);
       if (await modelFile.exists()) {
         final size = await modelFile.length();
-        if (size >= ModelConfig.expectedSizeBytesForTier(tier) - 1024) {
+        if (size == ModelConfig.expectedSizeBytesForTier(tier)) {
           await _loadModel(tier: tier);
           return;
         }
@@ -140,9 +141,14 @@ class ModelManager {
       int startByte = 0;
       if (await partialFile.exists()) {
         startByte = await partialFile.length();
-        if (startByte >= ModelConfig.expectedSizeBytesForTier(tier) - 1024) {
-          await partialFile.rename(modelFile.path);
-          await _loadModel(tier: tier);
+        final expectedBytes = ModelConfig.expectedSizeBytesForTier(tier);
+        if (startByte > expectedBytes) {
+          // Bigger than the real file, so it is damaged: start again from zero.
+          await partialFile.delete();
+          startByte = 0;
+        } else if (startByte == expectedBytes) {
+          // Fully downloaded earlier: verify it before using it.
+          await _finishDownload(partialFile, modelFile, tier);
           return;
         }
       }
@@ -204,6 +210,7 @@ class ModelManager {
           }
         } finally {
           await sink.close();
+          client.close();
         }
 
         if (_downloadCanceled) {
@@ -217,21 +224,12 @@ class ModelManager {
           return;
         }
 
-        if (!_downloadCanceled) {
-          if (receivedBytes >= totalBytes - 1024) {
-            final fileSize = await partialFile.length();
-            debugPrint('[ModelManager] Downloaded file size: $fileSize bytes');
-            debugPrint('[ModelManager] Expected size: ${ModelConfig.expectedSizeBytesForTier(tier)} bytes');
-            if (fileSize < 1000000) {
-              throw Exception('Downloaded file is too small - download may have failed');
-            }
-            await partialFile.rename(modelFile.path);
-            await _loadModel(tier: tier);
-          } else {
-            throw Exception(
-              'Download incomplete: $receivedBytes of $totalBytes bytes',
-            );
-          }
+        if (receivedBytes == totalBytes) {
+          await _finishDownload(partialFile, modelFile, tier);
+        } else {
+          throw Exception(
+            'Download incomplete: $receivedBytes of $totalBytes bytes',
+          );
         }
       } else {
         throw Exception('Server returned status ${response.statusCode}');
@@ -246,6 +244,47 @@ class ModelManager {
       ));
       rethrow;
     }
+  }
+
+  /// Checks a fully downloaded file (exact size + SHA-256), then installs and
+  /// loads it. A damaged file is deleted so the next try starts clean.
+  Future<void> _finishDownload(
+    File partialFile,
+    File modelFile,
+    ModelTier tier,
+  ) async {
+    // Progress stays at 100% while the checksum is calculated (this can take
+    // around 30 seconds on a slow phone).
+    _updateStatus(ModelInfo(
+      status: ModelStatus.downloading,
+      displayName: 'Verifying download...',
+      progress: 1.0,
+      tier: tier,
+    ));
+
+    final fileSize = await partialFile.length();
+    if (fileSize != ModelConfig.expectedSizeBytesForTier(tier)) {
+      await partialFile.delete();
+      throw Exception(
+        'Downloaded file has the wrong size ($fileSize bytes). Please download again.',
+      );
+    }
+    if (!await _matchesChecksum(partialFile, tier)) {
+      await partialFile.delete();
+      throw Exception(
+        'Downloaded file is damaged (checksum mismatch). Please download again.',
+      );
+    }
+
+    await partialFile.rename(modelFile.path);
+    await _loadModel(tier: tier);
+  }
+
+  Future<bool> _matchesChecksum(File file, ModelTier tier) async {
+    final expected = ModelConfig.sha256ForTier(tier).toLowerCase();
+    if (expected.isEmpty) return true;
+    final digest = await sha256.bind(file.openRead()).first;
+    return digest.toString() == expected;
   }
 
   Future<void> cancelDownload() async {

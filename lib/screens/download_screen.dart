@@ -384,8 +384,8 @@ class _DownloadScreenState extends State<DownloadScreen> {
                 color: AppColors.warningBg,
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: const Text(
-                'Large download (~3 GB). WiFi strongly recommended.',
+              child: Text(
+                'Large download (~${ModelConfig.sizeLabelForTier(_currentTier)}). WiFi strongly recommended.',
                 style: TextStyle(
                   fontSize: 12,
                   color: AppColors.warningText,

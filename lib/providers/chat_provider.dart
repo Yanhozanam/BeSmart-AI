@@ -4,6 +4,7 @@ import '../models/message.dart';
 import '../config/model_config.dart';
 import '../services/identity_interceptor.dart';
 import '../services/model_manager.dart';
+import '../services/prompt_builder.dart';
 import '../services/storage_service.dart';
 import '../services/llm_service.dart' show sanitizeModelHistory;
 import '../utils/debug_logger.dart';
@@ -108,36 +109,30 @@ class ChatProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// [history] is the whole conversation, which already ends with the newest
+  /// user message. The prompt builder adds that message itself (exactly once),
+  /// so it is left out of the earlier turns here.
   String _buildPrompt(String userMessage, List<Message> history) {
-    final isLite = _modelManager.info.tier == ModelTier.lite;
-    final buffer = StringBuffer();
+    final tier = _modelManager.info.tier;
+    final isLite = tier == ModelTier.lite;
 
-    if (isLite) {
-      buffer.writeln('<|im_start|>system');
-      buffer.writeln('${ModelConfig.systemPrompt}<|im_end|>');
-      for (final m in _recentHistory(history)) {
-        final role = m.isUser ? 'user' : 'assistant';
-        buffer.writeln('<|im_start|>$role');
-        buffer.writeln('${m.content}<|im_end|>');
-      }
-      buffer.writeln('<|im_start|>user');
-      buffer.writeln('$userMessage<|im_end|>');
-      buffer.writeln('<|im_start|>assistant');
-    } else {
-      buffer.writeln('<bos>');
-      buffer.writeln('<start_of_turn>user');
-      buffer.writeln('${ModelConfig.systemPrompt}<end_of_turn>');
-      for (final m in _recentHistory(history)) {
-        final role = m.isUser ? 'user' : 'model';
-        buffer.writeln('<start_of_turn>$role');
-        buffer.writeln('${m.content}<end_of_turn>');
-      }
-      buffer.writeln('<start_of_turn>user');
-      buffer.writeln('$userMessage<end_of_turn>');
-      buffer.writeln('<start_of_turn>model');
-    }
+    final earlier = (history.isNotEmpty && history.last.isUser)
+        ? history.sublist(0, history.length - 1)
+        : history;
+    final turns = earlier
+        .where((m) => !m.isStreaming && m.content.trim().isNotEmpty)
+        .map((m) => ChatTurn(isUser: m.isUser, text: m.content))
+        .toList();
 
-    final prompt = buffer.toString();
+    final prompt = PromptBuilder.build(
+      format: isLite ? PromptFormat.chatml : PromptFormat.gemma,
+      systemPrompt: ModelConfig.systemPrompt,
+      history: turns,
+      userMessage: userMessage,
+      contextTokens: ModelConfig.contextSizeForTier(tier),
+      maxNewTokens: ModelConfig.maxTokensForTier(tier),
+    );
+
     if (_promptLogCount < _maxPromptLogs) {
       debugPrint('[ChatProvider] Raw prompt #${_promptLogCount + 1}: $prompt');
       _logger.logPrompt(prompt);
@@ -147,43 +142,25 @@ class ChatProvider extends ChangeNotifier {
     return prompt;
   }
 
-  /// Returns the recent non-streaming history, trimmed to fit the model context.
-  List<Message> _recentHistory(List<Message> history) {
-    final messages = history.where((m) => !m.isStreaming).toList();
-    if (messages.isEmpty) return const [];
-
-    final isLite = _modelManager.info.tier == ModelTier.lite;
-    final maxChars = isLite
-        ? ModelConfig.liteContextSize * 2
-        : ModelConfig.stdContextSize;
-    var budget = maxChars;
-
-    final recent = <Message>[];
-    for (final m in messages.reversed) {
-      budget -= m.content.length + 32;
-      if (budget < 0) break;
-      recent.add(m);
-    }
-    return recent.reversed.toList();
-  }
-
   String _resolveResponse(String key) {
+    final fr = _storage.getLanguage() == 'fr';
     switch (key) {
       case 'pocketIdentity':
-        final lang = _storage.getLanguage();
-        return lang == 'fr'
-            ? "Je suis BeSmart, votre compagnon d'étude hors ligne conçu pour les étudiants."
-            : "I'm BeSmart, your offline study companion built for students.";
-      case 'biuIdentity':
-        final lang = _storage.getLanguage();
-        return lang == 'fr'
-            ? 'J\'ai été créé par Hozanam, un développeur du Burundi.'
+        return fr
+            ? "Je suis BeSmart, votre assistant IA hors ligne. Je peux répondre à vos questions, expliquer des idées et vous aider à étudier, sans internet."
+            : "I'm BeSmart, your offline AI assistant. I can answer your questions, explain ideas and help you study, without internet.";
+      case 'creatorIdentity':
+        return fr
+            ? "J'ai été créé par Hozanam, un développeur du Burundi."
             : 'I was created by Hozanam, a developer from Burundi.';
+      case 'isAI':
+        return fr
+            ? "Je suis un assistant IA, pas une personne. Je m'appelle BeSmart et je fonctionne hors ligne sur votre téléphone."
+            : "I'm an AI assistant, not a person. My name is BeSmart, and I work offline on your phone.";
       case 'notChatGPT':
-        final lang = _storage.getLanguage();
-        return lang == 'fr'
-            ? 'Non, je suis BeSmart — un assistant hors ligne conçu pour les étudiants.'
-            : "No, I'm BeSmart — an offline assistant designed for students.";
+        return fr
+            ? "Non, je suis BeSmart — un autre assistant, qui fonctionne hors ligne sur votre téléphone."
+            : "No, I'm BeSmart — a different assistant that works offline on your phone.";
       default:
         return key;
     }

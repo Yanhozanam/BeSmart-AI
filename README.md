@@ -8,13 +8,13 @@ BeSmart-AI runs a quantized language model directly on a student's phone, giving
 
 ## How It Works
 
-- **Local AI Model:** Gemma 4 (E2B, ~2B effective parameters), quantized to GGUF format, chosen to balance capability with mobile hardware constraints.
+- **Local AI Models:** two tiers, both quantized to GGUF: BeSmart Lite (Qwen2.5 1.5B, ~924 MB) and BeSmart Standard (Gemma 2 2B, ~1.71 GB), chosen to balance capability with mobile hardware constraints.
 - **Inference Engine:** The `llamafu` package runs the model entirely on-device — no network calls, no data leaving the phone.
 - **Platform:** Flutter / Dart for the app, with native Android integration.
 
 ## Built With
 
-Flutter · Dart · Android · Gemma 4 · GGUF · llamafu · On-device inference · GitHub Actions
+Flutter · Dart · Android · Gemma 2 · Qwen2.5 · GGUF · llamafu · On-device inference · GitHub Actions
 
 ## Getting Started
 

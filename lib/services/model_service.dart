@@ -37,7 +37,7 @@ class ModelInfo {
   }
 
   String get label =>
-      tier == ModelTier.lite ? 'Lite (924 MB)' : 'Standard (3.17 GB)';
+      '${tier == ModelTier.lite ? 'Lite' : 'Standard'} (${ModelConfig.sizeLabelForTier(tier)})';
 }
 
 class ModelService extends ChangeNotifier {
@@ -76,7 +76,7 @@ class ModelService extends ChangeNotifier {
       status: status,
       progress: info.progress,
       error: info.errorMessage,
-      sizeMB: info.tier == ModelTier.lite ? 924 : 3170,
+      sizeMB: ModelConfig.sizeMBForTier(info.tier),
     );
 
     if (!_progressController.isClosed) {

@@ -171,7 +171,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final isSelected = _selectedTier == tier;
     final tierName = tier == ModelTier.lite ? 'Lite' : 'Standard';
     final modelName = tier == ModelTier.lite ? ModelConfig.liteModelName : ModelConfig.stdModelName;
-    final size = tier == ModelTier.lite ? '924 MB' : '3.17 GB';
+    final size = ModelConfig.sizeLabelForTier(tier);
     final ramReq = tier == ModelTier.lite ? '3 GB+ RAM' : '4 GB+ RAM';
     final storageReq = tier == ModelTier.lite ? '1.5 GB+ storage' : '5 GB+ storage';
     final isActive = tier == provider.currentTier && provider.currentModel.status == ModelStatus.ready;
@@ -469,8 +469,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         content: Text(
           'Switch from $currentName to $tierName? This will delete the $currentName model '
-          '(${currentTier == ModelTier.lite ? '924 MB' : '3.17 GB'}) and download the $tierName model '
-          '(${tier == ModelTier.lite ? '924 MB' : '3.17 GB'}). You\'ll need to wait for the download.',
+          '(${ModelConfig.sizeLabelForTier(currentTier)}) and download the $tierName model '
+          '(${ModelConfig.sizeLabelForTier(tier)}). You\'ll need to wait for the download.',
           style: const TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
@@ -518,7 +518,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'File Exists': exists.toString(),
       'File Size': '$size bytes (${(size / 1048576).toStringAsFixed(1)} MB)',
       'Expected Size': '${ModelConfig.expectedSizeBytesForTier(tier)} bytes (${(ModelConfig.expectedSizeBytesForTier(tier) / 1048576).toStringAsFixed(1)} MB)',
-      'Matches Size': (exists && size >= ModelConfig.expectedSizeBytesForTier(tier) - 1024).toString(),
+      'Matches Size': (exists && size == ModelConfig.expectedSizeBytesForTier(tier)).toString(),
     };
   }
 
