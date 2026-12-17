@@ -48,20 +48,37 @@ jobs:
       - name: Static analysis (flutter analyze)
         id: analyze
         continue-on-error: true
-        run: flutter analyze
+        run: |
+          set +e
+          flutter analyze 2>&1 | tee analyze.txt
+          code=${PIPESTATUS[0]}
+          # Show each finding as a GitHub annotation (visible without reading logs).
+          awk -F' • ' '/^ *(error|warning|info) • /{ lvl=$1; gsub(/ /,"",lvl); split($3,loc,":"); printf "::%s file=%s,line=%s,col=%s::%s (%s)\n", (lvl=="info"?"notice":lvl), loc[1], loc[2], loc[3], $2, $4 }' analyze.txt | head -80
+          exit $code
 
       - name: Unit and widget tests (app)
         id: tests_app
         continue-on-error: true
-        run: flutter test --reporter expanded
+        run: |
+          set +e
+          flutter test --reporter expanded 2>&1 | tee test_app.txt
+          code=${PIPESTATUS[0]}
+          grep -E "\[E\]" test_app.txt | sed 's/^[0-9:]* *+[0-9]* *\(-[0-9]*\)*: *//' | sort -u | head -60 | while read -r line; do echo "::error title=Test failed::$line"; done
+          tail -n 3 test_app.txt | sed 's/^/::notice title=Test summary::/'
+          exit $code
 
       - name: Unit tests (packages/llamafu)
         id: tests_llamafu
         continue-on-error: true
         run: |
+          set +e
           cd packages/llamafu
           flutter pub get
-          flutter test --reporter expanded
+          flutter test --reporter expanded 2>&1 | tee ../../test_llamafu.txt
+          code=${PIPESTATUS[0]}
+          grep -E "\[E\]" ../../test_llamafu.txt | sed 's/^[0-9:]* *+[0-9]* *\(-[0-9]*\)*: *//' | sort -u | head -60 | while read -r line; do echo "::error title=Llamafu test failed::$line"; done
+          tail -n 3 ../../test_llamafu.txt | sed 's/^/::notice title=Llamafu test summary::/'
+          exit $code
 
       - name: Clone llama.cpp (pinned commit)
         run: |
@@ -227,6 +244,20 @@ jobs:
         with:
           name: besmartai-x86_64-apk
           path: build/app/outputs/flutter-apk/app-x86_64-release.apk
+
+      - name: Gate summary (analysis and tests must be green to release)
+        if: always()
+        run: |
+          fail=0
+          for g in "analyze:${{ steps.analyze.outcome }}" "tests_app:${{ steps.tests_app.outcome }}" "tests_llamafu:${{ steps.tests_llamafu.outcome }}"; do
+            name="${g%%:*}"; res="${g##*:}"
+            echo "gate $name -> $res"
+            if [ "$res" = "failure" ]; then
+              echo "::error title=Gate failed::$name failed"
+              fail=1
+            fi
+          done
+          exit $fail
 
       - name: Create Release
         if: startsWith(github.ref, 'refs/tags/v')
