@@ -27,3 +27,8 @@ packages/llamafu/android/.cxx/
 packages/llamafu/build/
 *.obj
 *.exe
+
+# Release signing secrets - never commit these
+*.jks
+*.keystore
+android/key.properties

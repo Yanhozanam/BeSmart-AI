@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -41,6 +41,27 @@ jobs:
 
       - name: Get Flutter packages
         run: flutter pub get
+
+      # Quality gates. They report on every push. They do not stop the build
+      # yet (continue-on-error) until their first results are reviewed; once
+      # green they become blocking by deleting the two continue-on-error lines.
+      - name: Static analysis (flutter analyze)
+        id: analyze
+        continue-on-error: true
+        run: flutter analyze
+
+      - name: Unit and widget tests (app)
+        id: tests_app
+        continue-on-error: true
+        run: flutter test --reporter expanded
+
+      - name: Unit tests (packages/llamafu)
+        id: tests_llamafu
+        continue-on-error: true
+        run: |
+          cd packages/llamafu
+          flutter pub get
+          flutter test --reporter expanded
 
       - name: Clone llama.cpp (pinned commit)
         run: |
@@ -86,8 +107,34 @@ jobs:
         run: |
           sed -i 's/org.gradle.jvmargs=-Xmx[0-9]*m/org.gradle.jvmargs=-Xmx4g/' android/gradle.properties
 
+      - name: Prepare release signing (uses your key when the secrets exist)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/android/release-keystore.jks"
+            {
+              echo "storeFile=$GITHUB_WORKSPACE/android/release-keystore.jks"
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > "$GITHUB_WORKSPACE/android/key.properties"
+            echo "SIGNING=release key" >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets found: building with the DEBUG key (updates will not install over older builds)."
+            echo "SIGNING=debug key" >> "$GITHUB_ENV"
+          fi
+
+      - name: Work out the app version
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//; s/+.*//' | tr -d '\r')
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+
       - name: Build release APKs (split per ABI)
-        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 --build-name="$APP_VERSION" --build-number="${{ github.run_number }}"
 
       - name: Verify FFI exports in built libllamafu.so
         run: |
@@ -152,6 +199,23 @@ jobs:
           fi
           echo "FFI export gate passed for $CHECKED_ABIS ABI(s)"
 
+      - name: Write checksums and release notes
+        run: |
+          cd build/app/outputs/flutter-apk
+          sha256sum app-arm64-v8a-release.apk app-x86_64-release.apk > SHA256SUMS.txt
+          {
+            echo "BeSmart AI $APP_VERSION (build ${{ github.run_number }})"
+            echo
+            echo "Signed with: $SIGNING"
+            echo
+            echo "Install **app-arm64-v8a-release.apk** on normal Android phones."
+            echo
+            echo "SHA-256 checksums:"
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } > "$GITHUB_WORKSPACE/release_notes.md"
+
       - name: Upload arm64 APK (for phones)
         uses: actions/upload-artifact@v4
         with:
@@ -169,11 +233,13 @@ jobs:
         uses: softprops/action-gh-release@v1
         with:
           tag_name: ${{ github.ref_name }}
-          name: Build ${{ github.run_number }}
+          name: BeSmart AI ${{ env.APP_VERSION }} (build ${{ github.run_number }})
+          body_path: release_notes.md
           draft: false
           prerelease: false
           files: |
             build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
             build/app/outputs/flutter-apk/app-x86_64-release.apk
+            build/app/outputs/flutter-apk/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
