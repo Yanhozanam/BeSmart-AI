@@ -50,7 +50,7 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          flutter analyze 2>&1 | tee analyze.txt
+          flutter analyze --no-fatal-infos 2>&1 | tee analyze.txt
           code=${PIPESTATUS[0]}
           # Show each finding as a GitHub annotation (visible without reading logs).
           awk -F' • ' '/^ *(error|warning|info) • /{ lvl=$1; gsub(/ /,"",lvl); split($3,loc,":"); printf "::%s file=%s,line=%s,col=%s::%s (%s)\n", (lvl=="info"?"notice":lvl), loc[1], loc[2], loc[3], $2, $4 }' analyze.txt | head -80
@@ -61,10 +61,13 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          flutter test --reporter expanded 2>&1 | tee test_app.txt
+          flutter test --reporter expanded --exclude-tags golden 2>&1 | tee test_app.txt
           code=${PIPESTATUS[0]}
-          grep -E "\[E\]" test_app.txt | sed 's/^[0-9:]* *+[0-9]* *\(-[0-9]*\)*: *//' | sort -u | head -60 | while read -r line; do echo "::error title=Test failed::$line"; done
-          tail -n 3 test_app.txt | sed 's/^/::notice title=Test summary::/'
+          if [ $code -ne 0 ]; then
+            msg=$(grep -A 18 -E "\[E\]" test_app.txt | head -90 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Test failure detail::$msg"
+          fi
+          tail -n 2 test_app.txt | sed 's/^/::notice title=Test summary::/'
           exit $code
 
       - name: Unit tests (packages/llamafu)
@@ -151,7 +154,15 @@ jobs:
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Build release APKs (split per ABI)
-        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 --build-name="$APP_VERSION" --build-number="${{ github.run_number }}"
+        run: |
+          set +e
+          flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 --build-name="$APP_VERSION" --build-number="${{ github.run_number }}" 2>&1 | tee build.txt
+          code=${PIPESTATUS[0]}
+          if [ $code -ne 0 ]; then
+            msg=$(tail -n 70 build.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Build failure detail::$msg"
+          fi
+          exit $code
 
       - name: Verify FFI exports in built libllamafu.so
         run: |

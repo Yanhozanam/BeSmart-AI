@@ -9,6 +9,8 @@ void main() {
   setUpAll(loadInterFonts);
 
   for (final double scale in <double>[1.0, 1.3]) {
+    // Tagged: the images were drawn on Windows, so CI (Linux) skips them with
+    // --exclude-tags golden. They still run on your own computer.
     testWidgets('token swatch sheet renders at text scale $scale',
         (WidgetTester tester) async {
       await pumpGraphiteGolden(
@@ -17,6 +19,6 @@ void main() {
         name: 'token_swatch_sheet',
         textScale: scale,
       );
-    });
+    }, tags: <String>['golden']);
   }
 }
