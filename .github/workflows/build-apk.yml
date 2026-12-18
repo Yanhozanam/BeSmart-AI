@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**', 'ui/**', 'reliability/**']
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -39,8 +39,62 @@ jobs:
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$ANDROID_HOME --licenses
 
+      # Keeps downloaded Gradle libraries between runs: fewer network calls,
+      # faster builds, and fewer "429 Too Many Requests" failures from Maven.
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Get Flutter packages
         run: flutter pub get
+
+      # Quality gates. They are blocking: if analysis (warnings/errors) or any
+      # test fails, no APK is built and no release is made.
+      # The analysis also looks inside packages/llamafu, which needs its own
+      # dependencies downloaded first (otherwise it reports false errors).
+      - name: Get packages/llamafu dependencies
+        run: cd packages/llamafu && flutter pub get
+
+      - name: Static analysis (flutter analyze)
+        id: analyze
+        run: |
+          set +e
+          flutter analyze --no-fatal-infos 2>&1 | tee analyze.txt
+          code=${PIPESTATUS[0]}
+          # Show each finding as a GitHub annotation (visible without reading logs).
+          awk -F' • ' '/^ *(error|warning|info) • /{ lvl=$1; gsub(/ /,"",lvl); split($3,loc,":"); printf "::%s file=%s,line=%s,col=%s::%s (%s)\n", (lvl=="info"?"notice":lvl), loc[1], loc[2], loc[3], $2, $4 }' analyze.txt | head -80
+          exit $code
+
+      - name: Unit and widget tests (app)
+        id: tests_app
+        run: |
+          set +e
+          flutter test --reporter expanded --exclude-tags golden 2>&1 | tee test_app.txt
+          code=${PIPESTATUS[0]}
+          if [ $code -ne 0 ]; then
+            msg=$(grep -A 18 -E "\[E\]" test_app.txt | head -90 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Test failure detail::$msg"
+          fi
+          tail -n 2 test_app.txt | sed 's/^/::notice title=Test summary::/'
+          exit $code
+
+      - name: Unit tests (packages/llamafu)
+        id: tests_llamafu
+        run: |
+          set +e
+          cd packages/llamafu
+          flutter pub get
+          flutter test --reporter expanded 2>&1 | tee ../../test_llamafu.txt
+          code=${PIPESTATUS[0]}
+          grep -E "\[E\]" ../../test_llamafu.txt | sed 's/^[0-9:]* *+[0-9]* *\(-[0-9]*\)*: *//' | sort -u | head -60 | while read -r line; do echo "::error title=Llamafu test failed::$line"; done
+          tail -n 3 ../../test_llamafu.txt | sed 's/^/::notice title=Llamafu test summary::/'
+          exit $code
 
       - name: Clone llama.cpp (pinned commit)
         run: |
@@ -86,8 +140,53 @@ jobs:
         run: |
           sed -i 's/org.gradle.jvmargs=-Xmx[0-9]*m/org.gradle.jvmargs=-Xmx4g/' android/gradle.properties
 
+      - name: Prepare release signing (uses your key when the secrets exist)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/android/release-keystore.jks"
+            {
+              echo "storeFile=$GITHUB_WORKSPACE/android/release-keystore.jks"
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > "$GITHUB_WORKSPACE/android/key.properties"
+            echo "SIGNING=release key" >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets found: building with the DEBUG key (updates will not install over older builds)."
+            echo "SIGNING=debug key" >> "$GITHUB_ENV"
+          fi
+
+      - name: Work out the app version
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//; s/+.*//' | tr -d '\r')
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+
       - name: Build release APKs (split per ABI)
-        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
+        run: |
+          set +e
+          code=1
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt of 3"
+            flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 --build-name="$APP_VERSION" --build-number="${{ github.run_number }}" 2>&1 | tee build.txt
+            code=${PIPESTATUS[0]}
+            [ $code -eq 0 ] && break
+            # Retry ONLY for download/network problems, never for real compile errors.
+            if ! grep -qE "Received status code 429|Could not GET|Could not resolve|Read timed out|Connection reset|Connect timed out" build.txt; then
+              break
+            fi
+            echo "Network problem while downloading dependencies. Waiting before the next attempt..."
+            sleep $((attempt * 60))
+          done
+          if [ $code -ne 0 ]; then
+            msg=$(tail -n 70 build.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Build failure detail::$msg"
+          fi
+          exit $code
 
       - name: Verify FFI exports in built libllamafu.so
         run: |
@@ -152,6 +251,23 @@ jobs:
           fi
           echo "FFI export gate passed for $CHECKED_ABIS ABI(s)"
 
+      - name: Write checksums and release notes
+        run: |
+          cd build/app/outputs/flutter-apk
+          sha256sum app-arm64-v8a-release.apk app-x86_64-release.apk > SHA256SUMS.txt
+          {
+            echo "BeSmart AI $APP_VERSION (build ${{ github.run_number }})"
+            echo
+            echo "Signed with: $SIGNING"
+            echo
+            echo "Install **app-arm64-v8a-release.apk** on normal Android phones."
+            echo
+            echo "SHA-256 checksums:"
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } > "$GITHUB_WORKSPACE/release_notes.md"
+
       - name: Upload arm64 APK (for phones)
         uses: actions/upload-artifact@v4
         with:
@@ -164,16 +280,32 @@ jobs:
           name: besmartai-x86_64-apk
           path: build/app/outputs/flutter-apk/app-x86_64-release.apk
 
+      - name: Gate summary (analysis and tests must be green to release)
+        if: always()
+        run: |
+          fail=0
+          for g in "analyze:${{ steps.analyze.outcome }}" "tests_app:${{ steps.tests_app.outcome }}" "tests_llamafu:${{ steps.tests_llamafu.outcome }}"; do
+            name="${g%%:*}"; res="${g##*:}"
+            echo "gate $name -> $res"
+            if [ "$res" = "failure" ]; then
+              echo "::error title=Gate failed::$name failed"
+              fail=1
+            fi
+          done
+          exit $fail
+
       - name: Create Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v1
         with:
           tag_name: ${{ github.ref_name }}
-          name: Build ${{ github.run_number }}
+          name: BeSmart AI ${{ env.APP_VERSION }} (build ${{ github.run_number }})
+          body_path: release_notes.md
           draft: false
           prerelease: false
           files: |
             build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
             build/app/outputs/flutter-apk/app-x86_64-release.apk
+            build/app/outputs/flutter-apk/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

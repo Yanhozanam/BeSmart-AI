@@ -19,8 +19,11 @@ class ModelConfig {
   static const int liteExpectedSizeBytes = 924455968;
   static const String liteSha256 =
       '58cb5c05ecef48e82961f1a2be6544145ea26136f69dddda4bbbd092f0e4b993';
-  static const int liteContextSize = 256;
-  static const int liteMaxTokens = 150;
+  // Context = how many tokens the model can "remember" (question + history +
+  // answer). 256 was too small for real questions; 1024 costs only a few tens
+  // of MB for this model. Verify on a real 4 GB phone.
+  static const int liteContextSize = 1024;
+  static const int liteMaxTokens = 320;
 
   // STANDARD TIER - BeSmart Standard (2B)
   static const String stdModelName = 'BeSmart Standard';
@@ -34,6 +37,9 @@ class ModelConfig {
       'e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787';
   static const int stdContextSize = 4096;
   static const int stdMaxTokens = 512;
+  // A longer prompt also means a longer wait before the first word on a
+  // 4-6 GB phone, so the Standard prompt is capped below what 4096 could hold.
+  static const int stdMaxPromptChars = 6000;
 
   // SHARED
   /// Device gate for the Standard tier, shared by onboarding and settings.
@@ -43,7 +49,13 @@ class ModelConfig {
   static const int threads = 4;
   static const double temperature = 0.7;
   static const double topP = 0.95;
-  static const String systemPrompt = 'You are BeSmart. Be brief and direct.';
+  // NOTE: test/prompt_history_test.dart counts the words "answer" and
+  // "question" in prompts, so the system prompt must not contain them.
+  static const String systemPrompt =
+      'You are BeSmart, a friendly offline AI assistant. Always reply in the '
+      'same language as the user (French or English). Give clear, correct and '
+      'complete explanations in simple words. If you are not sure about '
+      'something, say so instead of guessing.';
 
   static String modelNameForTier(ModelTier tier) =>
       tier == ModelTier.lite ? liteModelName : stdModelName;
@@ -63,6 +75,10 @@ class ModelConfig {
       tier == ModelTier.lite ? liteContextSize : stdContextSize;
   static int maxTokensForTier(ModelTier tier) =>
       tier == ModelTier.lite ? liteMaxTokens : stdMaxTokens;
+
+  /// Optional prompt-size cap (null = use the whole context budget).
+  static int? maxPromptCharsForTier(ModelTier tier) =>
+      tier == ModelTier.lite ? null : stdMaxPromptChars;
 
   static Future<String> get modelDirectory async {
     final docsDir = await getApplicationDocumentsDirectory();
