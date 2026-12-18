@@ -34,7 +34,18 @@ void main() {
   testWidgets('App launches and shows onboarding when model is missing',
       (WidgetTester tester) async {
     await tester.pumpWidget(const BeSmartAIApp());
-    await tester.pumpAndSettle();
+
+    // Startup does real file and device checks. Let them finish on the real
+    // event loop. pumpAndSettle cannot do this: the startup spinner animates
+    // forever, so it always timed out.
+    for (var i = 0;
+        i < 150 && find.text('Works Offline').evaluate().isEmpty;
+        i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
 
     expect(find.text('Works Offline'), findsOneWidget);
   });

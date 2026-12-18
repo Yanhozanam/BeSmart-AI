@@ -45,6 +45,11 @@ jobs:
       # Quality gates. They report on every push. They do not stop the build
       # yet (continue-on-error) until their first results are reviewed; once
       # green they become blocking by deleting the two continue-on-error lines.
+      # The analysis also looks inside packages/llamafu, which needs its own
+      # dependencies downloaded first (otherwise it reports false errors).
+      - name: Get packages/llamafu dependencies
+        run: cd packages/llamafu && flutter pub get
+
       - name: Static analysis (flutter analyze)
         id: analyze
         continue-on-error: true
