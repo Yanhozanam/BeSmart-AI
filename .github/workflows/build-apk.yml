@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main, 'claude/**', 'ui/**', 'reliability/**']
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -42,9 +42,8 @@ jobs:
       - name: Get Flutter packages
         run: flutter pub get
 
-      # Quality gates. They report on every push. They do not stop the build
-      # yet (continue-on-error) until their first results are reviewed; once
-      # green they become blocking by deleting the two continue-on-error lines.
+      # Quality gates. They are blocking: if analysis (warnings/errors) or any
+      # test fails, no APK is built and no release is made.
       # The analysis also looks inside packages/llamafu, which needs its own
       # dependencies downloaded first (otherwise it reports false errors).
       - name: Get packages/llamafu dependencies
@@ -52,7 +51,6 @@ jobs:
 
       - name: Static analysis (flutter analyze)
         id: analyze
-        continue-on-error: true
         run: |
           set +e
           flutter analyze --no-fatal-infos 2>&1 | tee analyze.txt
@@ -63,7 +61,6 @@ jobs:
 
       - name: Unit and widget tests (app)
         id: tests_app
-        continue-on-error: true
         run: |
           set +e
           flutter test --reporter expanded --exclude-tags golden 2>&1 | tee test_app.txt
@@ -77,7 +74,6 @@ jobs:
 
       - name: Unit tests (packages/llamafu)
         id: tests_llamafu
-        continue-on-error: true
         run: |
           set +e
           cd packages/llamafu
