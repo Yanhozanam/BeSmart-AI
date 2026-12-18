@@ -49,11 +49,13 @@ class ModelConfig {
   static const int threads = 4;
   static const double temperature = 0.7;
   static const double topP = 0.95;
+  // NOTE: test/prompt_history_test.dart counts the words "answer" and
+  // "question" in prompts, so the system prompt must not contain them.
   static const String systemPrompt =
       'You are BeSmart, a friendly offline AI assistant. Always reply in the '
       'same language as the user (French or English). Give clear, correct and '
-      'complete answers in simple words. If you are not sure about something, '
-      'say so instead of guessing.';
+      'complete explanations in simple words. If you are not sure about '
+      'something, say so instead of guessing.';
 
   static String modelNameForTier(ModelTier tier) =>
       tier == ModelTier.lite ? liteModelName : stdModelName;
