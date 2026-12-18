@@ -39,6 +39,18 @@ jobs:
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$ANDROID_HOME --licenses
 
+      # Keeps downloaded Gradle libraries between runs: fewer network calls,
+      # faster builds, and fewer "429 Too Many Requests" failures from Maven.
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Get Flutter packages
         run: flutter pub get
 
@@ -157,8 +169,19 @@ jobs:
       - name: Build release APKs (split per ABI)
         run: |
           set +e
-          flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 --build-name="$APP_VERSION" --build-number="${{ github.run_number }}" 2>&1 | tee build.txt
-          code=${PIPESTATUS[0]}
+          code=1
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt of 3"
+            flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 --build-name="$APP_VERSION" --build-number="${{ github.run_number }}" 2>&1 | tee build.txt
+            code=${PIPESTATUS[0]}
+            [ $code -eq 0 ] && break
+            # Retry ONLY for download/network problems, never for real compile errors.
+            if ! grep -qE "Received status code 429|Could not GET|Could not resolve|Read timed out|Connection reset|Connect timed out" build.txt; then
+              break
+            fi
+            echo "Network problem while downloading dependencies. Waiting before the next attempt..."
+            sleep $((attempt * 60))
+          done
           if [ $code -ne 0 ]; then
             msg=$(tail -n 70 build.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=Build failure detail::$msg"
