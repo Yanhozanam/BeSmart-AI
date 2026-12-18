@@ -4,6 +4,7 @@ import '../models/message.dart';
 import '../config/model_config.dart';
 import '../services/identity_interceptor.dart';
 import '../services/model_manager.dart';
+import '../services/prompt_builder.dart';
 import '../services/storage_service.dart';
 import '../services/llm_service.dart' show sanitizeModelHistory;
 import '../utils/debug_logger.dart';
@@ -195,36 +196,28 @@ class ChatProvider extends ChangeNotifier {
     await sendMessage('Continue');
   }
 
+  /// [history] holds only the EARLIER turns; the newest user message is passed
+  /// separately and written exactly once by [PromptBuilder], which also keeps
+  /// the whole prompt inside the model's memory (see prompt_builder.dart).
   String _buildPrompt(String userMessage, List<Message> history) {
-    final isLite = _modelManager.info.tier == ModelTier.lite;
-    final buffer = StringBuffer();
+    final tier = _modelManager.info.tier;
+    final isLite = tier == ModelTier.lite;
 
-    if (isLite) {
-      buffer.writeln('<|im_start|>system');
-      buffer.writeln('${ModelConfig.systemPrompt}<|im_end|>');
-      for (final m in _recentHistory(history)) {
-        final role = m.isUser ? 'user' : 'assistant';
-        buffer.writeln('<|im_start|>$role');
-        buffer.writeln('${m.content}<|im_end|>');
-      }
-      buffer.writeln('<|im_start|>user');
-      buffer.writeln('$userMessage<|im_end|>');
-      buffer.writeln('<|im_start|>assistant');
-    } else {
-      buffer.writeln('<bos>');
-      buffer.writeln('<start_of_turn>user');
-      buffer.writeln('${ModelConfig.systemPrompt}<end_of_turn>');
-      for (final m in _recentHistory(history)) {
-        final role = m.isUser ? 'user' : 'model';
-        buffer.writeln('<start_of_turn>$role');
-        buffer.writeln('${m.content}<end_of_turn>');
-      }
-      buffer.writeln('<start_of_turn>user');
-      buffer.writeln('$userMessage<end_of_turn>');
-      buffer.writeln('<start_of_turn>model');
-    }
+    final turns = history
+        .where((m) => !m.isStreaming && m.content.trim().isNotEmpty)
+        .map((m) => ChatTurn(isUser: m.isUser, text: m.content))
+        .toList();
 
-    final prompt = buffer.toString();
+    final prompt = PromptBuilder.build(
+      format: isLite ? PromptFormat.chatml : PromptFormat.gemma,
+      systemPrompt: ModelConfig.systemPrompt,
+      history: turns,
+      userMessage: userMessage,
+      contextTokens: ModelConfig.contextSizeForTier(tier),
+      maxNewTokens: ModelConfig.maxTokensForTier(tier),
+      maxPromptChars: ModelConfig.maxPromptCharsForTier(tier),
+    );
+
     if (_promptLogCount < _maxPromptLogs) {
       logDebug('[ChatProvider] Raw prompt #${_promptLogCount + 1}: $prompt');
       _logger.logPrompt(prompt);
@@ -232,26 +225,6 @@ class ChatProvider extends ChangeNotifier {
     }
 
     return prompt;
-  }
-
-  /// Returns the recent non-streaming history, trimmed to fit the model context.
-  List<Message> _recentHistory(List<Message> history) {
-    final messages = history.where((m) => !m.isStreaming).toList();
-    if (messages.isEmpty) return const [];
-
-    final isLite = _modelManager.info.tier == ModelTier.lite;
-    final maxChars = isLite
-        ? ModelConfig.liteContextSize * 2
-        : ModelConfig.stdContextSize;
-    var budget = maxChars;
-
-    final recent = <Message>[];
-    for (final m in messages.reversed) {
-      budget -= m.content.length + 32;
-      if (budget < 0) break;
-      recent.add(m);
-    }
-    return recent.reversed.toList();
   }
 
   /// What to say when nothing can answer yet.
