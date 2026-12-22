@@ -495,4 +495,24 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsDownloadFailed => 'Échec du téléchargement';
+
+  @override
+  String get chatStopped => 'Interrompu';
+
+  @override
+  String get chatContinue => 'Continuer';
+
+  @override
+  String get chatNotSaved => 'Non enregistré';
+
+  @override
+  String get chatRetry => 'Réessayer';
+
+  @override
+  String get chatStatusNotReady => 'Modèle non prêt';
+
+  @override
+  String chatStatusOffline(String model) {
+    return '$model · hors ligne';
+  }
 }

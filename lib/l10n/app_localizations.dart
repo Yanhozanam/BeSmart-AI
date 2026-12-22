@@ -1006,6 +1006,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Download failed'**
   String get settingsDownloadFailed;
+
+  /// Stopped
+  String get chatStopped;
+
+  /// Continue
+  String get chatContinue;
+
+  /// Not saved
+  String get chatNotSaved;
+
+  /// Retry
+  String get chatRetry;
+
+  /// Model not ready
+  String get chatStatusNotReady;
+
+  /// {model} · offline
+  String chatStatusOffline(String model);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

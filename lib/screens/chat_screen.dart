@@ -7,7 +7,8 @@ import '../providers/model_provider.dart';
 import '../services/model_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/message_bubble.dart';
-import '../widgets/typing_indicator.dart';
+import '../widgets/app_header.dart';
+import '../widgets/pip.dart';
 import 'download_screen.dart';
 import 'settings_screen.dart';
 
@@ -261,35 +262,29 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.menu_rounded),
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            );
-          },
-        ),
-        title: Text(
-          AppLocalizations.of(context)!.chatTitle,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.more_vert_rounded),
-            onPressed: () {
+  PreferredSizeWidget _buildHeader(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final model = context.watch<ModelProvider>();
+    final ready = model.currentModel.status == ModelStatus.ready;
+    return AppHeader(
+      title: l10n.chatTitle,
+      status: ready
+          ? l10n.chatStatusOffline(
+              model.currentTier == ModelTier.lite ? 'Lite' : 'Standard',
+            )
+          : l10n.chatStatusNotReady,
+      ready: ready,
+      onMenu: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const SettingsScreen()),
+        );
+      },
+      onMore: () => _showChatMenu(context),
+    );
+  }
+
+  void _showChatMenu(BuildContext context) {
               showModalBottomSheet(
                 context: context,
                 backgroundColor: AppColors.surface,
@@ -359,10 +354,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 ),
               );
-            },
-          ),
-        ],
-      ),
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: _buildHeader(context),
       body: Column(
         children: [
           Consumer<ModelProvider>(
@@ -482,27 +480,6 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 );
               }
-              if (modelProvider.currentModel.status == ModelStatus.ready) {
-                return Container(
-                  width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  color: AppColors.primaryDim,
-                  child: Text(
-                    AppLocalizations.of(context)!.chatModelReady(
-                      modelProvider.currentTier == ModelTier.lite
-                          ? ModelConfig.liteModelName
-                          : ModelConfig.stdModelName,
-                    ),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                );
-              }
               return const SizedBox.shrink();
             },
           ),
@@ -526,13 +503,20 @@ class _ChatScreenState extends State<ChatScreen> {
                       itemBuilder: (context, index) {
                         if (index < messages.length) {
                           final msg = messages[index];
+                          final isLast = index == messages.length - 1;
+                          final isLastReply =
+                              isLast && !msg.isUser && !provider.isGenerating;
                           return MessageBubble(
                             message: msg,
-                            index: index,
-                            onRegenerate: () =>
-                                _provider.regenerateLastResponse(),
-                            onFeedback: (isPositive) => _provider
-                                .sendFeedback(index, isPositive: isPositive),
+                            onRegenerate: isLastReply
+                                ? () => _provider.regenerateLastResponse()
+                                : null,
+                            onContinue: isLastReply && msg.wasStopped
+                                ? () => _provider.continueResponse()
+                                : null,
+                            onRetrySave: msg.saveFailed
+                                ? () => _provider.retrySave(index)
+                                : null,
                             onEdit: msg.isUser
                                 ? () {
                                     _controller.text = msg.content;
@@ -549,7 +533,13 @@ class _ChatScreenState extends State<ChatScreen> {
                                 : null,
                           );
                         }
-                        return const TypingIndicator();
+                        return const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Pip(state: PipState.thinking),
+                          ),
+                        );
                       },
                     ),
                     // Stop generating pill

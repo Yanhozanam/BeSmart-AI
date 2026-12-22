@@ -654,5 +654,12 @@
     "@settingsDownloadFailed":  {
                                     "description":  "Drafted by agent, needs native review. Status line shown when a download failed."
                                 },
-    "settingsDownloadFailed":  "Échec du téléchargement"
+    "settingsDownloadFailed":  "Échec du téléchargement",
+  "chatStopped": "Interrompu",
+  "chatContinue": "Continuer",
+  "chatNotSaved": "Non enregistré",
+  "chatRetry": "Réessayer",
+  "chatStatusNotReady": "Modèle non prêt",
+  "chatStatusOffline": "{model} · hors ligne",
+  "@chatStatusOffline": {"placeholders": {"model": {"type": "String"}}}
 }

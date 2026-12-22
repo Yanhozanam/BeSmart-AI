@@ -654,5 +654,12 @@
     "@settingsDownloadFailed":  {
                                     "description":  "Status line shown when a download failed."
                                 },
-    "settingsDownloadFailed":  "Download failed"
+    "settingsDownloadFailed":  "Download failed",
+  "chatStopped": "Stopped",
+  "chatContinue": "Continue",
+  "chatNotSaved": "Not saved",
+  "chatRetry": "Retry",
+  "chatStatusNotReady": "Model not ready",
+  "chatStatusOffline": "{model} · offline",
+  "@chatStatusOffline": {"placeholders": {"model": {"type": "String"}}}
 }

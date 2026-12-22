@@ -495,4 +495,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsDownloadFailed => 'Download failed';
+
+  @override
+  String get chatStopped => 'Stopped';
+
+  @override
+  String get chatContinue => 'Continue';
+
+  @override
+  String get chatNotSaved => 'Not saved';
+
+  @override
+  String get chatRetry => 'Retry';
+
+  @override
+  String get chatStatusNotReady => 'Model not ready';
+
+  @override
+  String chatStatusOffline(String model) {
+    return '$model · offline';
+  }
 }
