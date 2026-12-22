@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../theme/pip_colors.dart';
+import '../theme/app_tokens.dart';
 
 /// The states built in slice 1 (design.md section 6).
 enum PipState { idle, thinking, writing }
