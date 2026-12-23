@@ -228,7 +228,7 @@ class _StartupLoadingScreen extends StatelessWidget {
             const CircularProgressIndicator(),
             const SizedBox(height: 16),
             if (isSlow)
-              FilledButton(
+              TextButton(
                 onPressed: isRetrying ? null : onRetry,
                 child: Text(l10n.appStartupRetry),
               ),
