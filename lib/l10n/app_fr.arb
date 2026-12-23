@@ -244,7 +244,7 @@
   "@downloadLoadFailed": {
     "description": "Drafted by agent, needs native review. Message pour un téléchargement dont le résultat n'a pas pu être chargé."
   },
-  "downloadLoadFailed": "Le modèle téléchargé n'a pas pu être chargé.\nVotre appareil n'a peut-être pas assez de mémoire.",
+  "downloadLoadFailed": "Modèle téléchargé mais impossible à charger.\nTouchez Réessayer.",
   "@downloadIntegrityFailed": {
     "description": "Drafted by agent, needs native review. Message pour un échec du contrôle d'intégrité."
   },

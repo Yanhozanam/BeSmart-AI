@@ -188,7 +188,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get downloadVerifying => 'Vérification du modèle installé...\nCela vérifie le fichier déjà présent sur votre téléphone.';
 
   @override
-  String get downloadLoadFailed => 'Le modèle téléchargé n\'a pas pu être chargé.\nVotre appareil n\'a peut-être pas assez de mémoire.';
+  String get downloadLoadFailed =>
+      'Modèle téléchargé mais impossible à charger.\nTouchez Réessayer.';
 
   @override
   String get downloadIntegrityFailed => 'Le modèle installé a échoué à son contrôle d\'intégrité.\nAppuyez sur « Réessayer » pour télécharger une copie propre.';

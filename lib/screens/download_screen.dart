@@ -7,6 +7,8 @@ import '../services/download_controller.dart';
 import '../services/model_manager.dart' show ModelManager;
 import '../theme/app_colors.dart';
 import '../utils/size_formatter.dart';
+import '../widgets/pip.dart';
+import '../widgets/state_card.dart';
 import 'chat_screen.dart';
 
 class DownloadScreen extends StatefulWidget {
@@ -81,17 +83,6 @@ class _DownloadScreenState extends State<DownloadScreen> {
     return '${seconds}s';
   }
 
-  String _formatError(String msg) {
-    var clean = msg;
-    if (clean.startsWith('Exception: ')) {
-      clean = clean.substring(11);
-    }
-    if (clean.startsWith('ArgumentError: ')) {
-      clean = clean.substring(15);
-    }
-    return clean;
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = _controller.state;
@@ -140,123 +131,99 @@ class _DownloadScreenState extends State<DownloadScreen> {
       child: Scaffold(
         backgroundColor: AppColors.background,
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Spacer(flex: 2),
-                // Mascot
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: state.hasError
-                        ? AppColors.errorBg
-                        : AppColors.mascotBadgeBg,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Icon(
-                    Icons.menu_book_rounded,
-                    size: 40,
-                    color: state.hasError
-                        ? AppColors.errorText
-                        : AppColors.mascotBadgeIcon,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  AppLocalizations.of(context)!.downloadSettingUp,
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _buildStatusText(state, tierName, modelName, isLargeDownload),
-                const SizedBox(height: 40),
-                if (state.isDownloading ||
-                    state.isVerifying ||
-                    state.progress > 0) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: state.isLoadError ? 1.0 : state.progress,
-                      minHeight: 12,
-                      backgroundColor: AppColors.progressTrack,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        state.isLoadError
-                            ? AppColors.errorText
-                            : AppColors.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    AppLocalizations.of(context)!.downloadProgressSize(
-                      formatModelSize(state.received),
-                      formatModelSize(state.total),
-                    ),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    AppLocalizations.of(context)!.downloadProgressPercent(
-                      (state.progress * 100).toStringAsFixed(1),
-                    ),
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: state.isLoadError
+          child: StateCard(
+            pip: state.hasError
+                ? PipState.oops
+                : (state.isVerifying ? PipState.wake : PipState.idle),
+            title: AppLocalizations.of(context)!.downloadSettingUp,
+            body: _buildStatusText(
+              state,
+              tierName,
+              modelName,
+              isLargeDownload,
+            ),
+            children: [
+              if (state.isDownloading ||
+                  state.isVerifying ||
+                  state.progress > 0) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: state.isLoadError ? 1.0 : state.progress,
+                    minHeight: 12,
+                    backgroundColor: AppColors.progressTrack,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      state.isLoadError
                           ? AppColors.errorText
                           : AppColors.primary,
                     ),
                   ),
-                  if (state.isDownloading && state.speedBytesPerSec > 0) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      _formatSpeed(state.speedBytesPerSec) +
-                          (state.etaSeconds > 0
-                              ? ' • ${_formatDuration(state.etaSeconds)} left'
-                              : ''),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textMuted,
-                      ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  AppLocalizations.of(context)!.downloadProgressSize(
+                    formatModelSize(state.received),
+                    formatModelSize(state.total),
+                  ),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  AppLocalizations.of(context)!.downloadProgressPercent(
+                    (state.progress * 100).toStringAsFixed(1),
+                  ),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: state.isLoadError
+                        ? AppColors.errorText
+                        : AppColors.primary,
+                  ),
+                ),
+                if (state.isDownloading && state.speedBytesPerSec > 0) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    _formatSpeed(state.speedBytesPerSec) +
+                        (state.etaSeconds > 0
+                            ? ' • ${_formatDuration(state.etaSeconds)}'
+                            : ''),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
                     ),
-                  ],
-                  if (state.isDownloading || state.isVerifying) ...[
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      onPressed: () => _controller.cancel(),
-                      icon: const Icon(Icons.stop_rounded, size: 18),
-                      label: Text(
-                        state.isVerifying
-                            ? AppLocalizations.of(context)!
-                                .downloadCancelVerification
-                            : AppLocalizations.of(context)!.downloadCancel,
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(
-                            color: AppColors.errorText.withValues(alpha: 0.5)),
-                        foregroundColor: AppColors.errorText,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 24, vertical: 10),
-                      ),
+                  ),
+                ],
+                if (state.isDownloading || state.isVerifying) ...[
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: () => _controller.cancel(),
+                    icon: const Icon(Icons.stop_rounded, size: 18),
+                    label: Text(
+                      state.isVerifying
+                          ? AppLocalizations.of(context)!
+                              .downloadCancelVerification
+                          : AppLocalizations.of(context)!.downloadCancel,
                     ),
-                  ],
+                  ),
                 ],
-                if (state.hasError) ...[
-                  const SizedBox(height: 24),
-                  _buildErrorMessage(state),
-                ],
-                const Spacer(flex: 3),
               ],
-            ),
+              if (state.hasError) ...[
+                const SizedBox(height: 24),
+                // No raw exception text or file paths are ever shown here.
+                DownloadErrorActions(
+                  isLoadError: state.isLoadError,
+                  isDownloading: state.isDownloading,
+                  isVerifying: state.isVerifying,
+                  isTrustError: state.isTrustError,
+                  canVerify: state.canVerify,
+                  onRetry: _controller.retry,
+                  onVerify: _controller.verify,
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -334,45 +301,6 @@ class _DownloadScreenState extends State<DownloadScreen> {
       AppLocalizations.of(context)!.downloadPreparingModel,
       textAlign: TextAlign.center,
       style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
-    );
-  }
-
-  Widget _buildErrorMessage(DownloadViewState state) {
-    final display = _formatError(state.errorMessage);
-
-    return Column(
-      children: [
-        if (display.isNotEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.errorBg,
-              borderRadius: BorderRadius.circular(8),
-              border:
-                  Border.all(color: AppColors.errorText.withValues(alpha: 0.3)),
-            ),
-            child: Text(
-              display,
-              style: const TextStyle(
-                color: AppColors.errorText,
-                fontSize: 12,
-                fontFamily: 'monospace',
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        const SizedBox(height: 24),
-        DownloadErrorActions(
-          isLoadError: state.isLoadError,
-          isDownloading: state.isDownloading,
-          isVerifying: state.isVerifying,
-          isTrustError: state.isTrustError,
-          canVerify: state.canVerify,
-          onRetry: _controller.retry,
-          onVerify: _controller.verify,
-        ),
-      ],
     );
   }
 }

@@ -244,7 +244,7 @@
   "@downloadLoadFailed": {
     "description": "Message for a download whose result could not be loaded."
   },
-  "downloadLoadFailed": "Model downloaded but could not be loaded.\nYour device may not have enough memory.",
+  "downloadLoadFailed": "Model downloaded but could not be loaded.\nTap Retry to try again.",
   "@downloadIntegrityFailed": {
     "description": "Message for a failed model integrity check."
   },
