@@ -122,9 +122,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatCopiedToClipboard => 'Copied to clipboard';
 
   @override
-  String get chatNoProblem => 'No problem!';
-
-  @override
   String get chatModelError => 'Model Error';
 
   @override
@@ -515,4 +512,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String chatStatusOffline(String model) {
     return '$model · offline';
   }
+
+  @override
+  String get chatSend => 'Send';
 }
