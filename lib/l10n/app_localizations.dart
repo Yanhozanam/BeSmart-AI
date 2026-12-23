@@ -317,12 +317,6 @@ abstract class AppLocalizations {
   /// **'Copied to clipboard'**
   String get chatCopiedToClipboard;
 
-  /// Fallback short reply used when the user greets with a soft phrase.
-  ///
-  /// In en, this message translates to:
-  /// **'No problem!'**
-  String get chatNoProblem;
-
   /// Chat banner title while the model entered an error state.
   ///
   /// In en, this message translates to:
@@ -1006,6 +1000,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Download failed'**
   String get settingsDownloadFailed;
+
+  /// Stopped
+  String get chatStopped;
+
+  /// Continue
+  String get chatContinue;
+
+  /// Not saved
+  String get chatNotSaved;
+
+  /// Retry
+  String get chatRetry;
+
+  /// Model not ready
+  String get chatStatusNotReady;
+
+  /// {model} · offline
+  String chatStatusOffline(String model);
+
+  /// Send
+  String get chatSend;
+
+  /// Loading the model…
+  String get chatModelLoading;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

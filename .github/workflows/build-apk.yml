@@ -84,6 +84,20 @@ jobs:
           tail -n 2 test_app.txt | sed 's/^/::notice title=Test summary::/'
           exit $code
 
+      # Pictures of the chat screens for design review (download the
+      # "chat-screenshots" file from the run page). Never blocks the build.
+      - name: Make chat screenshots
+        continue-on-error: true
+        run: flutter test --update-goldens test/chat_golden_test.dart
+
+      - name: Upload chat screenshots
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-screenshots
+          path: test/goldens/chat_*.png
+          if-no-files-found: warn
+
       - name: Unit tests (packages/llamafu)
         id: tests_llamafu
         run: |

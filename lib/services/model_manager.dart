@@ -251,6 +251,9 @@ class ModelManager implements DownloadApi {
         // be enabled by shipping code: model verification always runs there.
         _skipModelVerification = skipModelVerification && !kReleaseMode;
 
+  /// True while a model is being loaded into memory (queued loads included).
+  final ValueNotifier<bool> loading = ValueNotifier<bool>(false);
+
   final StreamController<ModelInfo> _statusController =
       StreamController<ModelInfo>.broadcast();
 
@@ -851,10 +854,12 @@ class ModelManager implements DownloadApi {
       () => _loadModelNow(tier: tier, contextSize: contextSize),
     );
     _pendingLoads[tier] = future;
+    loading.value = true;
     void clear() {
       if (identical(_pendingLoads[tier], future)) {
         _pendingLoads.remove(tier);
       }
+      loading.value = _pendingLoads.isNotEmpty;
     }
 
     future.then<void>((_) => clear(), onError: (Object _, StackTrace __) => clear());
