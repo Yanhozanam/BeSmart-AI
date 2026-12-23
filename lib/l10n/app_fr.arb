@@ -661,5 +661,10 @@
   "chatRetry": "Réessayer",
   "chatStatusNotReady": "Modèle non prêt",
   "chatStatusOffline": "{model} · hors ligne",
-  "@chatStatusOffline": {"placeholders": {"model": {"type": "String"}}}
+  "@chatStopped": {"description": "Drafted by agent, needs native review."},
+  "@chatContinue": {"description": "Drafted by agent, needs native review."},
+  "@chatNotSaved": {"description": "Drafted by agent, needs native review."},
+  "@chatRetry": {"description": "Drafted by agent, needs native review."},
+  "@chatStatusNotReady": {"description": "Drafted by agent, needs native review."},
+  "@chatStatusOffline": {"description": "Drafted by agent, needs native review.", "placeholders": {"model": {"type": "String"}}}
 }
