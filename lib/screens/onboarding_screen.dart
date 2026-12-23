@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../l10n/app_localizations.dart';
 import 'chat_screen.dart';
 import 'download_screen.dart';
+import '../widgets/tier_card.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
@@ -328,178 +329,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _tierCard(ModelTier tier) {
-    final isSelected = _controller.selectedTier == tier;
-    final isRecommended = tier == _controller.recommendedTier;
-    final config = _getTierConfig(tier);
-
-    return GestureDetector(
-      onTap: () => _controller.selectTier(tier),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryDim : AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected
-                ? AppColors.primary
-                : isRecommended
-                    ? AppColors.primary.withValues(alpha: 0.3)
-                    : AppColors.divider,
-            width: isSelected ? 2 : 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.primary.withValues(alpha: 0.2)
-                        : AppColors.primaryDim,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    config.icon,
-                    color: isSelected
-                        ? AppColors.primary
-                        : AppColors.textSecondary,
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            config.name == 'Lite'
-                                ? AppLocalizations.of(context)!
-                                    .onboardingLiteTier
-                                : AppLocalizations.of(context)!
-                                    .onboardingStandardTier,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: isSelected
-                                  ? AppColors.primary
-                                  : AppColors.textPrimary,
-                            ),
-                          ),
-                          if (isRecommended) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                AppLocalizations.of(context)!
-                                    .onboardingRecommended,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        AppLocalizations.of(context)!.onboardingModelSize(
-                          config.modelName,
-                          config.size,
-                        ),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        config.description,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  isSelected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  color:
-                      isSelected ? AppColors.primary : AppColors.textSecondary,
-                  size: 24,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                _reqBadge(Icons.memory_rounded, config.ramRequired),
-                const SizedBox(width: 12),
-                _reqBadge(Icons.storage_rounded, config.storageRequired),
-              ],
-            ),
-          ],
-        ),
+    final l10n = AppLocalizations.of(context)!;
+    final lite = tier == ModelTier.lite;
+    return TierCard(
+      icon: lite ? Icons.speed_rounded : Icons.psychology_rounded,
+      name: lite ? l10n.onboardingLiteTier : l10n.onboardingStandardTier,
+      sizeLine: l10n.onboardingModelSize(
+        lite ? ModelConfig.liteModelName : ModelConfig.stdModelName,
+        ModelConfig.displaySizeForTier(tier),
       ),
+      description: lite
+          ? l10n.settingsLiteDescription
+          : l10n.settingsStandardDescription,
+      ram: lite ? l10n.settingsLiteRam : l10n.settingsStandardRam,
+      storage: lite ? l10n.settingsLiteStorage : l10n.settingsStandardStorage,
+      badge: tier == _controller.recommendedTier
+          ? l10n.onboardingRecommended
+          : null,
+      selected: _controller.selectedTier == tier,
+      onTap: () => _controller.selectTier(tier),
     );
-  }
-
-  Widget _reqBadge(IconData icon, String text) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: AppColors.textSecondary),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: const TextStyle(
-            fontSize: 12,
-            color: AppColors.textSecondary,
-          ),
-        ),
-      ],
-    );
-  }
-
-  _TierConfig _getTierConfig(ModelTier tier) {
-    if (tier == ModelTier.lite) {
-      return _TierConfig(
-        name: 'Lite',
-        modelName: ModelConfig.liteModelName,
-        size: ModelConfig.displaySizeForTier(ModelTier.lite),
-        description: 'BeSmart Lite — Fast, lightweight',
-        ramRequired: '3 GB+ RAM',
-        storageRequired: '1.5 GB+ storage',
-        icon: Icons.speed_rounded,
-      );
-    } else {
-      return _TierConfig(
-        name: 'Standard',
-        modelName: ModelConfig.stdModelName,
-        size: ModelConfig.displaySizeForTier(ModelTier.standard),
-        description: 'BeSmart Standard — Smarter, better reasoning',
-        ramRequired: '4 GB+ RAM',
-        storageRequired: '5 GB+ storage',
-        icon: Icons.psychology_rounded,
-      );
-    }
   }
 
   Future<void> _onContinue() async {
@@ -511,24 +360,4 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
   }
-}
-
-class _TierConfig {
-  final String name;
-  final String modelName;
-  final String size;
-  final String description;
-  final String ramRequired;
-  final String storageRequired;
-  final IconData icon;
-
-  const _TierConfig({
-    required this.name,
-    required this.modelName,
-    required this.size,
-    required this.description,
-    required this.ramRequired,
-    required this.storageRequired,
-    required this.icon,
-  });
 }

@@ -12,6 +12,7 @@ import '../l10n/app_localizations.dart';
 import '../theme/app_colors.dart';
 import '../utils/size_formatter.dart';
 import 'download_screen.dart';
+import '../widgets/tier_card.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -198,163 +199,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildTierTile(ModelTier tier, ModelProvider provider) {
     final l10n = AppLocalizations.of(context)!;
-    final isSelected = _selectedTier == tier;
-    final modelName = tier == ModelTier.lite
-        ? ModelConfig.liteModelName
-        : ModelConfig.stdModelName;
-    final size = ModelConfig.displaySizeForTier(tier);
-    final ramReq = tier == ModelTier.lite
-        ? l10n.settingsLiteRam
-        : l10n.settingsStandardRam;
-    final storageReq = tier == ModelTier.lite
-        ? l10n.settingsLiteStorage
-        : l10n.settingsStandardStorage;
+    final lite = tier == ModelTier.lite;
     final isActive = tier == provider.currentTier &&
         provider.currentModel.status == ModelStatus.ready;
-
-    return GestureDetector(
-      onTap: () => _onTierChanged(tier, provider.currentTier),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryDim : AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : AppColors.divider,
-            width: isSelected ? 2 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? AppColors.primary.withValues(alpha: 0.2)
-                    : AppColors.primaryDim,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                tier == ModelTier.lite
-                    ? Icons.speed_rounded
-                    : Icons.psychology_rounded,
-                color: isSelected ? AppColors.primary : AppColors.textSecondary,
-                size: 24,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        tier == ModelTier.lite
-                            ? l10n.settingsLiteTier
-                            : l10n.settingsStandardTier,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: isSelected
-                              ? AppColors.primary
-                              : AppColors.textPrimary,
-                        ),
-                      ),
-                      if (isActive) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            l10n.settingsActive,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.settingsModelSize(modelName, size),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _getTierDescription(tier),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 16,
-                    runSpacing: 4,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.memory_rounded,
-                              size: 13, color: AppColors.textSecondary),
-                          const SizedBox(width: 4),
-                          Text(ramReq,
-                              style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textSecondary)),
-                        ],
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.storage_rounded,
-                              size: 13, color: AppColors.textSecondary),
-                          const SizedBox(width: 4),
-                          Text(storageReq,
-                              style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textSecondary)),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              isSelected
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
-              color: isSelected ? AppColors.primary : AppColors.textSecondary,
-              size: 22,
-            ),
-          ],
-        ),
+    return TierCard(
+      icon: lite ? Icons.speed_rounded : Icons.psychology_rounded,
+      name: lite ? l10n.settingsLiteTier : l10n.settingsStandardTier,
+      sizeLine: l10n.settingsModelSize(
+        lite ? ModelConfig.liteModelName : ModelConfig.stdModelName,
+        ModelConfig.displaySizeForTier(tier),
       ),
+      description: lite
+          ? l10n.settingsLiteDescription
+          : l10n.settingsStandardDescription,
+      ram: lite ? l10n.settingsLiteRam : l10n.settingsStandardRam,
+      storage: lite ? l10n.settingsLiteStorage : l10n.settingsStandardStorage,
+      badge: isActive ? l10n.settingsActive : null,
+      selected: _selectedTier == tier,
+      onTap: () => _onTierChanged(tier, provider.currentTier),
     );
-  }
-
-  String _getTierDescription(ModelTier tier) {
-    final l10n = AppLocalizations.of(context)!;
-    if (tier == ModelTier.lite) {
-      return l10n.settingsLiteDescription;
-    } else {
-      return l10n.settingsStandardDescription;
-    }
   }
 
   Widget _buildModelManagement(ModelProvider provider) {
