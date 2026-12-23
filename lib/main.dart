@@ -225,6 +225,8 @@ class _StartupLoadingScreen extends StatelessWidget {
               ? Text(l10n.appStartupSlowLoad, textAlign: TextAlign.center)
               : const SizedBox.shrink(),
           children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
             if (isSlow)
               FilledButton(
                 onPressed: isRetrying ? null : onRetry,
