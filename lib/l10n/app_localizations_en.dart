@@ -188,7 +188,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadVerifying => 'Verifying the installed model...\nThis checks the file already on your phone.';
 
   @override
-  String get downloadLoadFailed => 'Model downloaded but could not be loaded.\nYour device may not have enough memory.';
+  String get downloadLoadFailed =>
+      'Model downloaded but could not be loaded.\nTap Retry to try again.';
 
   @override
   String get downloadIntegrityFailed => 'The installed model failed its integrity check.\nTap Retry to download a clean copy.';

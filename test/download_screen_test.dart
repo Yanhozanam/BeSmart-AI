@@ -49,4 +49,31 @@ void main() {
     api.downloadGate!.complete();
     await tester.pump();
   });
+
+  testWidgets('a failed download never shows raw errors or file paths',
+      (WidgetTester tester) async {
+    final api = FakeDownloadApi()
+      ..info = const ModelInfo(status: ModelStatus.missing, tier: ModelTier.lite)
+      ..downloadGate = Completer<void>();
+    addTearDown(api.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DownloadScreen(manager: api, partialSize: (tier) async => null),
+      ),
+    );
+    await tester.pump();
+    api.downloadGate!.completeError(
+      Exception('/data/user/0/secret-model.gguf failed'),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.textContaining('secret-model'), findsNothing);
+    expect(find.textContaining('Exception'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+  });
 }

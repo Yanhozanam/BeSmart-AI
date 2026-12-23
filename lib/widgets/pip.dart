@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
 
-/// The states built in slice 1 (design.md section 6).
-enum PipState { idle, thinking, writing }
+/// Pip states (design.md section 6). `wake` moves, `oops` is still.
+enum PipState { idle, thinking, writing, wake, oops }
 
 /// Pip, the BeSmart mascot, drawn with a [CustomPainter].
 ///
@@ -48,7 +48,9 @@ class _PipState extends State<Pip> with SingleTickerProviderStateMixin {
 
   void _sync() {
     final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final shouldMove = widget.state != PipState.idle && !reduceMotion;
+    final still =
+        widget.state == PipState.idle || widget.state == PipState.oops;
+    final shouldMove = !still && !reduceMotion;
     if (shouldMove) {
       if (!_controller.isAnimating) _controller.repeat();
     } else {
@@ -99,8 +101,12 @@ class PipPainter extends CustomPainter {
     // Antenna and status bulb. The bulb breathes while thinking.
     fill.color = PipColors.bodyShade;
     canvas.drawRRect(box(15.25, 3, 1.5, 4, 0.75), fill);
-    fill.color = state == PipState.idle ? PipColors.bulbIdle : PipColors.bulbOn;
-    final pulse = state == PipState.thinking ? math.sin(t * math.pi) * 0.7 : 0.0;
+    fill.color = state == PipState.idle || state == PipState.oops
+        ? PipColors.bulbIdle
+        : PipColors.bulbOn;
+    final pulse = state == PipState.thinking || state == PipState.wake
+        ? math.sin(t * math.pi) * 0.7
+        : 0.0;
     canvas.drawCircle(Offset(16 * u, 3 * u), (2 + pulse) * u, fill);
 
     // Body and belly pocket.
@@ -117,8 +123,14 @@ class PipPainter extends CustomPainter {
     fill.color = PipColors.eye;
     final shift =
         state == PipState.writing ? math.sin(t * 2 * math.pi) * 1.5 : 0.0;
-    canvas.drawCircle(Offset((12.5 + shift) * u, 15.5 * u), 1.7 * u, fill);
-    canvas.drawCircle(Offset((19.5 + shift) * u, 15.5 * u), 1.7 * u, fill);
+    if (state == PipState.oops) {
+      // Flat, closed eyes.
+      canvas.drawRRect(box(10.8, 15, 3.4, 1.2, 0.6), fill);
+      canvas.drawRRect(box(17.8, 15, 3.4, 1.2, 0.6), fill);
+    } else {
+      canvas.drawCircle(Offset((12.5 + shift) * u, 15.5 * u), 1.7 * u, fill);
+      canvas.drawCircle(Offset((19.5 + shift) * u, 15.5 * u), 1.7 * u, fill);
+    }
   }
 
   @override

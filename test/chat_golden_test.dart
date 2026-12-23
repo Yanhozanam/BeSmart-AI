@@ -13,6 +13,8 @@ import 'package:be_smart_ai/widgets/app_header.dart';
 import 'package:be_smart_ai/widgets/composer.dart';
 import 'package:be_smart_ai/widgets/empty_chat.dart';
 import 'package:be_smart_ai/widgets/message_bubble.dart';
+import 'package:be_smart_ai/widgets/pip.dart';
+import 'package:be_smart_ai/widgets/state_card.dart';
 
 import 'support/golden_harness.dart';
 
@@ -158,6 +160,37 @@ void main() {
         const SizedBox.expand(),
         status: 'Model not ready',
         blocked: 'Loading the model…',
+      ),
+    );
+  }, skip: !autoUpdateGoldenFiles, tags: <String>['golden']);
+
+  testWidgets('screenshot: slow startup', (tester) async {
+    await _shoot(
+      tester,
+      'startup_slow',
+      const Scaffold(
+        body: StateCard(
+          pip: PipState.wake,
+          title: 'Loading model…',
+          body: Text('Taking longer than usual'),
+        ),
+      ),
+    );
+  }, skip: !autoUpdateGoldenFiles, tags: <String>['golden']);
+
+  testWidgets('screenshot: interrupted download', (tester) async {
+    await _shoot(
+      tester,
+      'download_interrupted',
+      Scaffold(
+        body: StateCard(
+          pip: PipState.oops,
+          title: 'Setting up BeSmart',
+          body: const Text('Download interrupted.\nTap Retry to try again.'),
+          children: [
+            FilledButton(onPressed: () {}, child: const Text('Retry')),
+          ],
+        ),
       ),
     );
   }, skip: !autoUpdateGoldenFiles, tags: <String>['golden']);

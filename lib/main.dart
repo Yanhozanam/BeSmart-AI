@@ -19,6 +19,8 @@ import 'screens/download_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'theme/app_theme.dart';
 import 'utils/debug_logger.dart';
+import 'widgets/pip.dart';
+import 'widgets/state_card.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -213,23 +215,23 @@ class _StartupLoadingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      body: SafeArea(
+        child: StateCard(
+          pip: PipState.wake,
+          title: l10n.appStartupLoading,
+          body: isSlow
+              ? Text(l10n.appStartupSlowLoad, textAlign: TextAlign.center)
+              : const SizedBox.shrink(),
           children: [
             const CircularProgressIndicator(),
             const SizedBox(height: 16),
-            Text(AppLocalizations.of(context)!.appStartupLoading),
-            if (isSlow) ...[
-              const SizedBox(height: 16),
-              Text(AppLocalizations.of(context)!.appStartupSlowLoad),
-              const SizedBox(height: 8),
+            if (isSlow)
               TextButton(
                 onPressed: isRetrying ? null : onRetry,
-                child: Text(AppLocalizations.of(context)!.appStartupRetry),
+                child: Text(l10n.appStartupRetry),
               ),
-            ],
           ],
         ),
       ),
