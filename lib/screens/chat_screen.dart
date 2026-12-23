@@ -243,7 +243,12 @@ class _ChatScreenState extends State<ChatScreen> {
       appBar: _buildHeader(context),
       body: Column(
         children: [
-          _buildBanner(),
+          // No "not downloaded" banner while the model is only still loading.
+          ValueListenableBuilder<bool>(
+            valueListenable: context.read<ModelProvider>().loading,
+            builder: (context, loadingModel, _) =>
+                loadingModel ? const SizedBox.shrink() : _buildBanner(),
+          ),
           Expanded(
             child: Consumer<ChatProvider>(
               builder: (context, provider, _) {
@@ -381,16 +386,22 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildInputBar() {
-    return Consumer<ChatProvider>(
-      builder: (context, provider, _) {
-        return Composer(
-          controller: _controller,
-          focusNode: _focusNode,
-          generating: provider.state == ChatState.loading,
-          onSend: _onSend,
-          onStop: () => _provider.cancelGeneration(),
-        );
-      },
+    return ValueListenableBuilder<bool>(
+      valueListenable: context.read<ModelProvider>().loading,
+      builder: (context, loadingModel, _) => Consumer<ChatProvider>(
+        builder: (context, provider, _) {
+          return Composer(
+            controller: _controller,
+            focusNode: _focusNode,
+            generating: provider.state == ChatState.loading,
+            blockedReason: loadingModel
+                ? AppLocalizations.of(context)!.chatModelLoading
+                : null,
+            onSend: _onSend,
+            onStop: () => _provider.cancelGeneration(),
+          );
+        },
+      ),
     );
   }
 }

@@ -694,5 +694,9 @@
   "chatSend": "Envoyer",
   "@chatSend": {
     "description": "Drafted by agent, needs native review."
+  },
+  "chatModelLoading": "Chargement du modèle…",
+  "@chatModelLoading": {
+    "description": "Drafted by agent, needs native review."
   }
 }

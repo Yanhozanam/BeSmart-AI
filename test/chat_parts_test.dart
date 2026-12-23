@@ -88,4 +88,34 @@ void main() {
     await tester.tap(find.text('Quiz'));
     expect(picked, 'Quiz me');
   });
+
+  testWidgets('while the model loads, typing and sending are locked',
+      (tester) async {
+    var sent = 0;
+    await tester.pumpWidget(
+      _host(
+        Composer(
+          controller: TextEditingController(text: 'Hello'),
+          focusNode: FocusNode(),
+          generating: false,
+          blockedReason: 'Loading the model',
+          onSend: () => sent++,
+          onStop: () {},
+        ),
+      ),
+    );
+    expect(find.text('Loading the model'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+    expect(sent, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('composer meets tap size and label guidelines', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(composer(TextEditingController(text: 'Hi')));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    handle.dispose();
+  });
 }

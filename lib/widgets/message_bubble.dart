@@ -77,10 +77,21 @@ class MessageBubble extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (streaming) ...[
-          Pip(
-            state: message.content.isEmpty
-                ? PipState.thinking
-                : PipState.writing,
+          Row(
+            children: [
+              Pip(
+                state: message.content.isEmpty
+                    ? PipState.thinking
+                    : PipState.writing,
+              ),
+              if (message.content.isEmpty) ...[
+                const SizedBox(width: AppTokens.spacing8),
+                Text(
+                  l10n.chatThinking,
+                  style: TextStyle(color: tokens.textMuted, fontSize: 13),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: AppTokens.spacing8),
         ],

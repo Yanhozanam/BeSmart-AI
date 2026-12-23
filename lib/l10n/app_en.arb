@@ -675,5 +675,6 @@
       }
     }
   },
-  "chatSend": "Send"
+  "chatSend": "Send",
+  "chatModelLoading": "Loading the model…"
 }

@@ -23,6 +23,9 @@ class ModelProvider extends ChangeNotifier {
   ModelSwitchFlow? _switchFlow;
 
   ModelInfo get currentModel => _service.currentModel;
+
+  /// True while a model is being loaded into memory.
+  ValueListenable<bool> get loading => _service.loading;
   ModelTier get currentTier => _service.currentTier;
   bool get isReady => _service.currentModel.status == ModelStatus.ready;
 

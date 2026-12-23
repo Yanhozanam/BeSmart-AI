@@ -515,4 +515,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatSend => 'Envoyer';
+
+  @override
+  String get chatModelLoading => 'Chargement du modèle…';
 }

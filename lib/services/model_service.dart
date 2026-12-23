@@ -14,6 +14,9 @@ enum ModelSwitchOutcome { switched, alreadyActive, refusedGenerating, failed }
 
 class ModelService extends ChangeNotifier {
   final ModelManager _manager;
+
+  /// True while a model is being loaded into memory.
+  ValueListenable<bool> get loading => _manager.loading;
   ModelInfo _currentModel = const ModelInfo();
   final _progressController = StreamController<double>.broadcast();
   StreamSubscription<ModelInfo>? _subscription;

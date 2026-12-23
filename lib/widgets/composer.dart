@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../theme/app_tokens.dart';
+import 'pip.dart';
 
 /// Message field with one round button: Send, or Stop while generating.
 class Composer extends StatelessWidget {
@@ -11,6 +12,9 @@ class Composer extends StatelessWidget {
   final VoidCallback onSend;
   final VoidCallback onStop;
 
+  /// When set, typing and sending are locked and this line says why.
+  final String? blockedReason;
+
   const Composer({
     super.key,
     required this.controller,
@@ -18,6 +22,7 @@ class Composer extends StatelessWidget {
     required this.generating,
     required this.onSend,
     required this.onStop,
+    this.blockedReason,
   });
 
   @override
@@ -25,11 +30,8 @@ class Composer extends StatelessWidget {
     final tokens =
         Theme.of(context).extension<AppTokens>() ?? AppTokens.graphite;
     final l10n = AppLocalizations.of(context)!;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: Row(
+    final reason = blockedReason;
+    final row = Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
@@ -38,7 +40,7 @@ class Composer extends StatelessWidget {
                 child: TextField(
                   controller: controller,
                   focusNode: focusNode,
-                  enabled: !generating,
+                  enabled: !generating && reason == null,
                   minLines: 1,
                   maxLines: null,
                   textInputAction: TextInputAction.send,
@@ -67,7 +69,8 @@ class Composer extends StatelessWidget {
             ValueListenableBuilder<TextEditingValue>(
               valueListenable: controller,
               builder: (context, value, _) {
-                final canSend = value.text.trim().isNotEmpty;
+                final canSend =
+                    reason == null && value.text.trim().isNotEmpty;
                 return SizedBox(
                   width: 48,
                   height: 48,
@@ -87,6 +90,33 @@ class Composer extends StatelessWidget {
                 );
               },
             ),
+          ],
+        );
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (reason != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppTokens.spacing8),
+                child: Row(
+                  children: [
+                    const Pip(state: PipState.thinking, size: 24),
+                    const SizedBox(width: AppTokens.spacing8),
+                    Expanded(
+                      child: Text(
+                        reason,
+                        style:
+                            TextStyle(color: tokens.textMuted, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            row,
           ],
         ),
       ),
