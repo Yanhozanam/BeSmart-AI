@@ -81,20 +81,11 @@ void main() {
     expect(theme.textTheme.headlineLarge!.color, tokens.text);
   });
 
-  test('the theme is not wired into the app yet', () {
-    final offenders = <String>[];
-    for (final entity in Directory('lib').listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) {
-        continue;
-      }
-      final normalised = entity.path.replaceAll('\\', '/');
-      if (normalised.endsWith('lib/theme/graphite_theme.dart')) {
-        continue;
-      }
-      if (entity.readAsStringSync().contains('graphite_theme.dart')) {
-        offenders.add(normalised);
-      }
-    }
-    expect(offenders, isEmpty);
+  // Slice 0A kept the theme unwired; Slice 3 removed the legacy theme.
+  test('the app uses the graphite theme', () {
+    expect(
+      File('lib/main.dart').readAsStringSync(),
+      contains('theme: buildGraphiteTheme()'),
+    );
   });
 }
