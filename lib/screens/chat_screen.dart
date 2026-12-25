@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../theme/app_tokens.dart';
 import '../config/model_config.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/chat_provider.dart';
 import '../providers/model_provider.dart';
 import '../services/model_service.dart';
-import '../theme/app_colors.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/app_header.dart';
 import '../widgets/pip.dart';
@@ -14,6 +14,7 @@ import '../widgets/empty_chat.dart';
 import '../widgets/model_banner.dart';
 import 'download_screen.dart';
 import 'settings_screen.dart';
+import '../widgets/clear_chat_dialog.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -91,39 +92,12 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _confirmClearChat() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          AppLocalizations.of(context)!.chatClearChat,
-          style: const TextStyle(color: AppColors.textPrimary),
-        ),
-        content: Text(
-          AppLocalizations.of(context)!.chatClearChatMessage,
-          style: const TextStyle(color: AppColors.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              AppLocalizations.of(context)!.chatCancel,
-              style: const TextStyle(color: AppColors.textSecondary),
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              _provider.clearChat();
-              Navigator.pop(ctx);
-            },
-            child: Text(
-              AppLocalizations.of(context)!.chatClear,
-              style: const TextStyle(color: AppColors.errorText),
-            ),
-          ),
-        ],
-      ),
+    final l10n = AppLocalizations.of(context)!;
+    showClearChatDialog(
+      context,
+      title: l10n.chatClearChat,
+      message: l10n.chatClearChatMessage,
+      onConfirm: () => _provider.clearChat(),
     );
   }
 
@@ -167,7 +141,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void _showChatMenu(BuildContext context) {
               showModalBottomSheet(
                 context: context,
-                backgroundColor: AppColors.surface,
+                backgroundColor: AppTokens.cSurface,
                 shape: const RoundedRectangleBorder(
                   borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
                 ),
@@ -181,7 +155,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         Text(
                           AppLocalizations.of(context)!.chatMenu,
                           style: const TextStyle(
-                            color: AppColors.textPrimary,
+                            color: AppTokens.cText,
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
                           ),
@@ -189,10 +163,10 @@ class _ChatScreenState extends State<ChatScreen> {
                         const SizedBox(height: 8),
                         ListTile(
                           leading: const Icon(Icons.add_rounded,
-                              color: AppColors.primary, size: 20),
+                              color: AppTokens.cAccent, size: 20),
                           title: Text(AppLocalizations.of(context)!.chatNewChat,
                               style: const TextStyle(
-                                  color: AppColors.textPrimary, fontSize: 15)),
+                                  color: AppTokens.cText, fontSize: 15)),
                           dense: true,
                           onTap: () {
                             Navigator.pop(ctx);
@@ -201,11 +175,11 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                         ListTile(
                           leading: const Icon(Icons.settings_rounded,
-                              color: AppColors.textSecondary, size: 20),
+                              color: AppTokens.cTextMuted, size: 20),
                           title: Text(
                               AppLocalizations.of(context)!.chatMenuSettings,
                               style: const TextStyle(
-                                  color: AppColors.textPrimary, fontSize: 15)),
+                                  color: AppTokens.cText, fontSize: 15)),
                           dense: true,
                           onTap: () {
                             Navigator.pop(ctx);
@@ -218,11 +192,11 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                         ListTile(
                           leading: const Icon(Icons.delete_outline_rounded,
-                              color: AppColors.errorText, size: 20),
+                              color: AppTokens.cDanger, size: 20),
                           title: Text(
                               AppLocalizations.of(context)!.chatClearChat,
                               style: const TextStyle(
-                                  color: AppColors.errorText, fontSize: 15)),
+                                  color: AppTokens.cDanger, fontSize: 15)),
                           dense: true,
                           onTap: () {
                             Navigator.pop(ctx);
@@ -239,7 +213,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppTokens.cBg,
       appBar: _buildHeader(context),
       body: Column(
         children: [

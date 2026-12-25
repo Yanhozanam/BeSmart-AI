@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../theme/app_tokens.dart';
 import '../config/model_config.dart';
 import '../l10n/app_localizations.dart';
 import '../services/download_api.dart';
 import '../services/download_controller.dart';
 import '../services/model_manager.dart' show ModelManager;
-import '../theme/app_colors.dart';
 import '../utils/size_formatter.dart';
 import '../widgets/pip.dart';
 import '../widgets/state_card.dart';
@@ -99,20 +99,20 @@ class _DownloadScreenState extends State<DownloadScreen> {
           showDialog(
             context: context,
             builder: (ctx) => AlertDialog(
-              backgroundColor: AppColors.surface,
+              backgroundColor: AppTokens.cSurface,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16)),
               title: Text(AppLocalizations.of(context)!.downloadCancelDownload,
-                  style: const TextStyle(color: AppColors.textPrimary)),
+                  style: const TextStyle(color: AppTokens.cText)),
               content: Text(
                   AppLocalizations.of(context)!.downloadCancelDownloadMessage,
-                  style: const TextStyle(color: AppColors.textSecondary)),
+                  style: const TextStyle(color: AppTokens.cTextMuted)),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
                   child: Text(
                       AppLocalizations.of(context)!.downloadKeepDownloading,
-                      style: const TextStyle(color: AppColors.primary)),
+                      style: const TextStyle(color: AppTokens.cAccent)),
                 ),
                 TextButton(
                   onPressed: () {
@@ -121,7 +121,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
                     Navigator.pop(context);
                   },
                   child: Text(AppLocalizations.of(context)!.downloadCancel,
-                      style: const TextStyle(color: AppColors.errorText)),
+                      style: const TextStyle(color: AppTokens.cDanger)),
                 ),
               ],
             ),
@@ -129,7 +129,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: AppTokens.cBg,
         body: SafeArea(
           child: StateCard(
             pip: state.hasError
@@ -151,11 +151,11 @@ class _DownloadScreenState extends State<DownloadScreen> {
                   child: LinearProgressIndicator(
                     value: state.isLoadError ? 1.0 : state.progress,
                     minHeight: 12,
-                    backgroundColor: AppColors.progressTrack,
+                    backgroundColor: AppTokens.cSurfaceAlt,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       state.isLoadError
-                          ? AppColors.errorText
-                          : AppColors.primary,
+                          ? AppTokens.cDanger
+                          : AppTokens.cAccent,
                     ),
                   ),
                 ),
@@ -167,7 +167,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
                   ),
                   style: const TextStyle(
                     fontSize: 14,
-                    color: AppColors.textSecondary,
+                    color: AppTokens.cTextMuted,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -179,8 +179,8 @@ class _DownloadScreenState extends State<DownloadScreen> {
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: state.isLoadError
-                        ? AppColors.errorText
-                        : AppColors.primary,
+                        ? AppTokens.cDanger
+                        : AppTokens.cAccent,
                   ),
                 ),
                 if (state.isDownloading && state.speedBytesPerSec > 0) ...[
@@ -192,7 +192,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
                             : ''),
                     style: const TextStyle(
                       fontSize: 12,
-                      color: AppColors.textMuted,
+                      color: AppTokens.cTextMuted,
                     ),
                   ),
                 ],
@@ -240,28 +240,28 @@ class _DownloadScreenState extends State<DownloadScreen> {
       return Text(
         AppLocalizations.of(context)!.downloadVerifying,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: 14, color: AppTokens.cTextMuted),
       );
     }
     if (state.hasError && state.isLoadError) {
       return Text(
         AppLocalizations.of(context)!.downloadLoadFailed,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: 14, color: AppTokens.cTextMuted),
       );
     }
     if (state.hasError && state.isTrustError) {
       return Text(
         AppLocalizations.of(context)!.downloadIntegrityFailed,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: 14, color: AppTokens.cTextMuted),
       );
     }
     if (state.hasError) {
       return Text(
         AppLocalizations.of(context)!.downloadInterrupted,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: const TextStyle(fontSize: 14, color: AppTokens.cTextMuted),
       );
     }
     if (state.isDownloading) {
@@ -271,14 +271,14 @@ class _DownloadScreenState extends State<DownloadScreen> {
             AppLocalizations.of(context)!.downloadPleaseWait,
             textAlign: TextAlign.center,
             style:
-                const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+                const TextStyle(fontSize: 14, color: AppTokens.cTextMuted),
           ),
           if (isLargeDownload) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: AppColors.warningBg,
+                color: AppTokens.cWarnSoft,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
@@ -287,7 +287,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
                 ),
                 style: const TextStyle(
                   fontSize: 12,
-                  color: AppColors.warningText,
+                  color: AppTokens.cWarn,
                   fontWeight: FontWeight.w500,
                 ),
                 textAlign: TextAlign.center,
@@ -300,7 +300,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
     return Text(
       AppLocalizations.of(context)!.downloadPreparingModel,
       textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+      style: const TextStyle(fontSize: 14, color: AppTokens.cTextMuted),
     );
   }
 }
@@ -339,8 +339,8 @@ class DownloadErrorActions extends StatelessWidget {
             icon: const Icon(Icons.refresh_rounded),
             label: Text(AppLocalizations.of(context)!.downloadRetryButton),
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.background,
+              backgroundColor: AppTokens.cAccent,
+              foregroundColor: AppTokens.cBg,
               padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
             ),
           ),
@@ -357,8 +357,8 @@ class DownloadErrorActions extends StatelessWidget {
           icon: const Icon(Icons.refresh_rounded),
           label: Text(AppLocalizations.of(context)!.downloadRetryButton),
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: AppColors.background,
+            backgroundColor: AppTokens.cAccent,
+            foregroundColor: AppTokens.cBg,
             padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
           ),
         ),
@@ -370,8 +370,8 @@ class DownloadErrorActions extends StatelessWidget {
             icon: const Icon(Icons.fact_check_rounded),
             label: Text(AppLocalizations.of(context)!.downloadVerifyExisting),
             style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: AppColors.divider),
-              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppTokens.cBorder),
+              foregroundColor: AppTokens.cAccent,
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             ),
           ),

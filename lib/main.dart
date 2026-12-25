@@ -17,7 +17,7 @@ import 'services/storage_service.dart';
 import 'screens/chat_screen.dart';
 import 'screens/download_screen.dart';
 import 'screens/onboarding_screen.dart';
-import 'theme/app_theme.dart';
+import 'theme/graphite_theme.dart';
 import 'utils/debug_logger.dart';
 import 'widgets/pip.dart';
 import 'widgets/state_card.dart';
@@ -83,7 +83,7 @@ class BeSmartAIApp extends StatelessWidget {
           return MaterialApp(
             title: 'BeSmart',
             debugShowCheckedModeBanner: false,
-            theme: buildAppTheme(),
+            theme: buildGraphiteTheme(),
             localizationsDelegates: const [
               AppLocalizations.delegate,
               GlobalMaterialLocalizations.delegate,

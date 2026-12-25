@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import '../config/model_config.dart';
+import '../theme/app_tokens.dart';
 import '../services/device_info.dart';
 import '../services/model_manager.dart';
 import '../services/onboarding_controller.dart';
 import '../services/storage_service.dart';
-import '../theme/app_colors.dart';
 import '../l10n/app_localizations.dart';
 import 'chat_screen.dart';
 import 'download_screen.dart';
@@ -68,7 +68,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _buildContent(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppTokens.cBg,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
@@ -100,8 +100,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     height: 8,
                     decoration: BoxDecoration(
                       color: _currentPage == index
-                          ? AppColors.primary
-                          : AppColors.divider,
+                          ? AppTokens.cAccent
+                          : AppTokens.cBorder,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   );
@@ -116,8 +116,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     curve: Curves.easeOut,
                   ),
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.background,
+                    backgroundColor: AppTokens.cAccent,
+                    foregroundColor: AppTokens.cBg,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -130,15 +130,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.warningBg,
+                    color: AppTokens.cWarnSoft,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                        color: AppColors.warningText.withValues(alpha: 0.3)),
+                        color: AppTokens.cWarn.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     children: [
                       const Icon(Icons.wifi_rounded,
-                          size: 18, color: AppColors.warningText),
+                          size: 18, color: AppTokens.cWarn),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -146,7 +146,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               ? '~${ModelConfig.displaySizeForTier(_controller.selectedTier)} download. WiFi recommended.'
                               : '~${ModelConfig.displaySizeForTier(_controller.selectedTier)} download. WiFi strongly recommended.',
                           style: const TextStyle(
-                              fontSize: 13, color: AppColors.warningText),
+                              fontSize: 13, color: AppTokens.cWarn),
                         ),
                       ),
                     ],
@@ -156,8 +156,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 FilledButton(
                   onPressed: _onContinue,
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.background,
+                    backgroundColor: AppTokens.cAccent,
+                    foregroundColor: AppTokens.cBg,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -198,13 +198,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           width: 80,
           height: 80,
           decoration: BoxDecoration(
-            color: AppColors.mascotBadgeBg,
+            color: AppTokens.cAccent,
             borderRadius: BorderRadius.circular(20),
           ),
           child: const Icon(
             Icons.flight_takeoff_rounded,
             size: 40,
-            color: AppColors.mascotBadgeIcon,
+            color: AppTokens.cOnAccent,
           ),
         ),
         const SizedBox(height: 24),
@@ -214,7 +214,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           style: const TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
+            color: AppTokens.cText,
           ),
         ),
         const SizedBox(height: 12),
@@ -223,7 +223,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 15,
-            color: AppColors.textSecondary,
+            color: AppTokens.cTextMuted,
             height: 1.5,
           ),
         ),
@@ -239,13 +239,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           width: 80,
           height: 80,
           decoration: BoxDecoration(
-            color: AppColors.mascotBadgeBg,
+            color: AppTokens.cAccent,
             borderRadius: BorderRadius.circular(20),
           ),
           child: const Icon(
             Icons.security_rounded,
             size: 40,
-            color: AppColors.mascotBadgeIcon,
+            color: AppTokens.cOnAccent,
           ),
         ),
         const SizedBox(height: 24),
@@ -255,7 +255,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           style: const TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
+            color: AppTokens.cText,
           ),
         ),
         const SizedBox(height: 12),
@@ -264,7 +264,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 15,
-            color: AppColors.textSecondary,
+            color: AppTokens.cTextMuted,
             height: 1.5,
           ),
         ),
@@ -280,13 +280,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           width: 80,
           height: 80,
           decoration: BoxDecoration(
-            color: AppColors.mascotBadgeBg,
+            color: AppTokens.cAccent,
             borderRadius: BorderRadius.circular(20),
           ),
           child: const Icon(
             Icons.psychology_rounded,
             size: 40,
-            color: AppColors.mascotBadgeIcon,
+            color: AppTokens.cOnAccent,
           ),
         ),
         const SizedBox(height: 24),
@@ -296,7 +296,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           style: const TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
+            color: AppTokens.cText,
           ),
         ),
         const SizedBox(height: 8),
@@ -305,7 +305,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 14,
-            color: AppColors.textSecondary,
+            color: AppTokens.cTextMuted,
           ),
         ),
         const SizedBox(height: 20),
@@ -319,7 +319,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: Text(
               AppLocalizations.of(context)!.onboardingStandardRequires,
               style:
-                  const TextStyle(color: AppColors.warningText, fontSize: 13),
+                  const TextStyle(color: AppTokens.cWarn, fontSize: 13),
               textAlign: TextAlign.center,
             ),
           ),

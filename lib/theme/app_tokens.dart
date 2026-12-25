@@ -6,6 +6,22 @@ import 'package:flutter/material.dart';
 /// may appear. Widgets must read colours from `AppTokens.of(context)`.
 @immutable
 class AppTokens extends ThemeExtension<AppTokens> {
+  // Compile-time colour values, usable inside const widgets.
+  static const Color cBg = Color(0xFF0B0B0C);
+  static const Color cSurface = Color(0xFF141416);
+  static const Color cSurfaceAlt = Color(0xFF1D1D20);
+  static const Color cBorder = Color(0xFF2A2A2E);
+  static const Color cText = Color(0xFFF2F2F3);
+  static const Color cTextMuted = Color(0xFF9A9AA1);
+  static const Color cAccent = Color(0xFFECECEE);
+  static const Color cOnAccent = Color(0xFF0B0B0C);
+  static const Color cDanger = Color(0xFFFF7B7B);
+  static const Color cWarn = Color(0xFFF2B26B);
+  static const Color cWarnSoft = Color(0xFF2E2112);
+  static const Color cOk = Color(0xFF7BD8A4);
+  static const Color cShadow = Color(0x1A000000);
+  static const Color cTransparent = Color(0x00000000);
+
   const AppTokens({
     required this.bg,
     required this.surface,
@@ -27,21 +43,21 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   /// The dark graphite palette from design.md section 2.
   static const AppTokens graphite = AppTokens(
-    bg: Color(0xFF0B0B0C),
-    surface: Color(0xFF141416),
-    surfaceAlt: Color(0xFF1D1D20),
-    border: Color(0xFF2A2A2E),
+    bg: cBg,
+    surface: cSurface,
+    surfaceAlt: cSurfaceAlt,
+    border: cBorder,
     borderStrong: Color(0xFF6A6A72),
-    text: Color(0xFFF2F2F3),
-    textMuted: Color(0xFF9A9AA1),
-    accent: Color(0xFFECECEE),
+    text: cText,
+    textMuted: cTextMuted,
+    accent: cAccent,
     accentSoft: Color(0xFF26262A),
-    onAccent: Color(0xFF0B0B0C),
-    ok: Color(0xFF7BD8A4),
+    onAccent: cOnAccent,
+    ok: cOk,
     okSoft: Color(0xFF12261C),
-    warn: Color(0xFFF2B26B),
-    warnSoft: Color(0xFF2E2112),
-    danger: Color(0xFFFF7B7B),
+    warn: cWarn,
+    warnSoft: cWarnSoft,
+    danger: cDanger,
     dangerSoft: Color(0xFF301717),
   );
 

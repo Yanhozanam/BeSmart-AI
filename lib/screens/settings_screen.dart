@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
+import '../theme/app_tokens.dart';
 import 'package:provider/provider.dart';
 import '../config/model_config.dart';
 import '../providers/chat_provider.dart';
@@ -9,10 +11,10 @@ import '../services/model_service.dart';
 import '../services/device_info.dart';
 import '../services/storage_service.dart';
 import '../l10n/app_localizations.dart';
-import '../theme/app_colors.dart';
 import '../utils/size_formatter.dart';
 import 'download_screen.dart';
 import '../widgets/tier_card.dart';
+import '../widgets/clear_chat_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -51,19 +53,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppTokens.cBg,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: AppTokens.cBg,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded,
-              color: AppColors.textPrimary),
+              color: AppTokens.cText),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
           l10n.settingsTitle,
           style: TextStyle(
-            color: AppColors.textPrimary,
+            color: AppTokens.cText,
             fontSize: 18,
             fontWeight: FontWeight.w600,
           ),
@@ -116,14 +118,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: OutlinedButton.icon(
                       onPressed: _onClearChat,
                       icon: const Icon(Icons.delete_rounded,
-                          color: AppColors.errorText, size: 20),
+                          color: AppTokens.cDanger, size: 20),
                       label: Text(
                         l10n.settingsClearChat,
                         style:
-                            TextStyle(color: AppColors.errorText, fontSize: 15),
+                            TextStyle(color: AppTokens.cDanger, fontSize: 15),
                       ),
                       style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: AppColors.errorText),
+                        side: const BorderSide(color: AppTokens.cDanger),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12)),
@@ -132,6 +134,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ),
+              // Shows a file path, so never in a release build.
+              if (!kReleaseMode) ...[
               const SizedBox(height: 16),
               _buildSection(
                 context,
@@ -158,7 +162,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   AppLocalizations.of(context)!
                                       .settingsDebugRow(e.key, e.value),
                                   style: const TextStyle(
-                                    color: AppColors.textSecondary,
+                                    color: AppTokens.cTextMuted,
                                     fontSize: 12,
                                     fontFamily: 'monospace',
                                   ),
@@ -169,12 +173,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
               ),
+              ],
               const SizedBox(height: 32),
               Center(
                 child: Text(
                   l10n.settingsVersion,
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: AppTokens.cTextMuted,
                     fontSize: 13,
                   ),
                 ),
@@ -235,7 +240,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Row(
             children: [
               const Icon(Icons.error_rounded,
-                  color: AppColors.errorText, size: 20),
+                  color: AppTokens.cDanger, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -243,7 +248,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ? l10n.settingsCleanDownloadRequired
                       : l10n.settingsDownloadFailed,
                   style: const TextStyle(
-                    color: AppColors.errorText,
+                    color: AppTokens.cDanger,
                     fontSize: 15,
                   ),
                 ),
@@ -256,13 +261,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: OutlinedButton.icon(
               onPressed: () => provider.download(),
               icon: const Icon(Icons.refresh_rounded,
-                  color: AppColors.primary, size: 20),
+                  color: AppTokens.cAccent, size: 20),
               label: Text(
                 l10n.settingsRetryDownload,
-                style: TextStyle(color: AppColors.primary, fontSize: 15),
+                style: TextStyle(color: AppTokens.cAccent, fontSize: 15),
               ),
               style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: AppColors.primary),
+                side: const BorderSide(color: AppTokens.cAccent),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
@@ -286,7 +291,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               isReady
                   ? Icons.check_circle_rounded
                   : Icons.cloud_download_rounded,
-              color: isReady ? AppColors.primary : AppColors.textSecondary,
+              color: isReady ? AppTokens.cAccent : AppTokens.cTextMuted,
               size: 20,
             ),
             const SizedBox(width: 8),
@@ -295,7 +300,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ? l10n.settingsModelReady(tierName)
                   : l10n.settingsModelNotDownloaded(tierName),
               style: TextStyle(
-                color: isReady ? AppColors.primary : AppColors.textSecondary,
+                color: isReady ? AppTokens.cAccent : AppTokens.cTextMuted,
                 fontSize: 15,
               ),
             ),
@@ -308,13 +313,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ? OutlinedButton.icon(
                   onPressed: () => _onDeleteModel(tier, provider),
                   icon: const Icon(Icons.delete_outline_rounded,
-                      color: AppColors.errorText, size: 20),
+                      color: AppTokens.cDanger, size: 20),
                   label: Text(
                     l10n.settingsDeleteModel,
-                    style: TextStyle(color: AppColors.errorText, fontSize: 15),
+                    style: TextStyle(color: AppTokens.cDanger, fontSize: 15),
                   ),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppColors.errorText),
+                    side: const BorderSide(color: AppTokens.cDanger),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
@@ -326,8 +331,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: Text(l10n.settingsDownloadModel,
                       style: const TextStyle(fontSize: 15)),
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.background,
+                    backgroundColor: AppTokens.cAccent,
+                    foregroundColor: AppTokens.cBg,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
@@ -360,27 +365,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: AppColors.surface,
+          backgroundColor: AppTokens.cSurface,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
             l10n.settingsResourceWarning,
-            style: TextStyle(color: AppColors.textPrimary),
+            style: TextStyle(color: AppTokens.cText),
           ),
           content: Text(
             l10n.settingsResourceWarningMessage,
-            style: TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppTokens.cTextMuted),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: Text(l10n.chatCancel,
-                  style: const TextStyle(color: AppColors.textSecondary)),
+                  style: const TextStyle(color: AppTokens.cTextMuted)),
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: Text(l10n.onboardingContinueButton,
-                  style: const TextStyle(color: AppColors.primary)),
+                  style: const TextStyle(color: AppTokens.cAccent)),
             ),
           ],
         ),
@@ -391,11 +396,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
+        backgroundColor: AppTokens.cSurface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           l10n.settingsSwitchModelTier,
-          style: TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: AppTokens.cText),
         ),
         content: Text(
           l10n.settingsSwitchConfirmation(
@@ -404,18 +409,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ModelConfig.displaySizeForTier(tier),
             tierName,
           ),
-          style: const TextStyle(color: AppColors.textSecondary),
+          style: const TextStyle(color: AppTokens.cTextMuted),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(l10n.chatCancel,
-                style: const TextStyle(color: AppColors.textSecondary)),
+                style: const TextStyle(color: AppTokens.cTextMuted)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(l10n.settingsSwitchAction,
-                style: const TextStyle(color: AppColors.primary)),
+                style: const TextStyle(color: AppTokens.cAccent)),
           ),
         ],
       ),
@@ -430,22 +435,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: AppColors.surface,
+          backgroundColor: AppTokens.cSurface,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
             l10n.settingsDeleteModelInUse,
-            style: TextStyle(color: AppColors.textPrimary),
+            style: TextStyle(color: AppTokens.cText),
           ),
           content: Text(
             l10n.settingsWaitForAnswer,
-            style: TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppTokens.cTextMuted),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: Text(l10n.commonOK,
-                  style: const TextStyle(color: AppColors.primary)),
+                  style: const TextStyle(color: AppTokens.cAccent)),
             ),
           ],
         ),
@@ -498,19 +503,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
+        backgroundColor: AppTokens.cSurface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(l10n.settingsDeleteModel,
-            style: const TextStyle(color: AppColors.textPrimary)),
+            style: const TextStyle(color: AppTokens.cText)),
         content: Text(
           l10n.settingsDeleteModelConfirmation(tierName),
-          style: const TextStyle(color: AppColors.textSecondary),
+          style: const TextStyle(color: AppTokens.cTextMuted),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: Text(l10n.chatCancel,
-                style: const TextStyle(color: AppColors.textSecondary)),
+                style: const TextStyle(color: AppTokens.cTextMuted)),
           ),
           TextButton(
             onPressed: () async {
@@ -521,25 +526,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 await showDialog<void>(
                   context: context,
                   builder: (dialogCtx) => AlertDialog(
-                    backgroundColor: AppColors.surface,
+                    backgroundColor: AppTokens.cSurface,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
                     title: Text(
                       l10n.settingsDeleteFailed,
-                      style: TextStyle(color: AppColors.textPrimary),
+                      style: TextStyle(color: AppTokens.cText),
                     ),
                     content: Text(
                       l10n.settingsDeleteFailedMessage(
                           result.failures.join('\n')),
-                      style: const TextStyle(color: AppColors.textSecondary),
+                      style: const TextStyle(color: AppTokens.cTextMuted),
                     ),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(dialogCtx),
                         child: Text(
                           l10n.commonOK,
-                          style: TextStyle(color: AppColors.primary),
+                          style: TextStyle(color: AppTokens.cAccent),
                         ),
                       ),
                     ],
@@ -551,24 +556,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 await showDialog<void>(
                   context: context,
                   builder: (dialogCtx) => AlertDialog(
-                    backgroundColor: AppColors.surface,
+                    backgroundColor: AppTokens.cSurface,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
                     title: Text(
                       l10n.settingsDeleteModelInUse,
-                      style: TextStyle(color: AppColors.textPrimary),
+                      style: TextStyle(color: AppTokens.cText),
                     ),
                     content: Text(
                       l10n.settingsDeleteModelBusyMessage,
-                      style: TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: AppTokens.cTextMuted),
                     ),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(dialogCtx),
                         child: Text(
                           l10n.commonOK,
-                          style: TextStyle(color: AppColors.primary),
+                          style: TextStyle(color: AppTokens.cAccent),
                         ),
                       ),
                     ],
@@ -577,7 +582,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }
             },
             child: Text(l10n.chatDelete,
-                style: const TextStyle(color: AppColors.errorText)),
+                style: const TextStyle(color: AppTokens.cDanger)),
           ),
         ],
       ),
@@ -591,10 +596,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Widget child,
   ) {
     return Card(
-      color: AppColors.surface,
+      color: AppTokens.cSurface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       elevation: 0,
-      shadowColor: AppColors.cardShadow,
+      shadowColor: AppTokens.cShadow,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -602,14 +607,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Row(
               children: [
-                Icon(icon, color: AppColors.primary, size: 20),
+                Icon(icon, color: AppTokens.cAccent, size: 20),
                 const SizedBox(width: 8),
                 Text(
                   title,
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+                    color: AppTokens.cText,
                   ),
                 ),
               ],
@@ -635,7 +640,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               selected
                   ? Icons.radio_button_checked_rounded
                   : Icons.radio_button_unchecked_rounded,
-              color: selected ? AppColors.primary : AppColors.textSecondary,
+              color: selected ? AppTokens.cAccent : AppTokens.cTextMuted,
               size: 20,
             ),
             const SizedBox(width: 12),
@@ -643,7 +648,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label,
               style: TextStyle(
                 color:
-                    selected ? AppColors.textPrimary : AppColors.textSecondary,
+                    selected ? AppTokens.cText : AppTokens.cTextMuted,
                 fontSize: 15,
               ),
             ),
@@ -655,33 +660,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _onClearChat() {
     final l10n = AppLocalizations.of(context)!;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(l10n.settingsClearChat,
-            style: const TextStyle(color: AppColors.textPrimary)),
-        content: Text(
-          l10n.settingsClearChatMessage,
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(l10n.chatCancel,
-                style: const TextStyle(color: AppColors.textSecondary)),
-          ),
-          TextButton(
-            onPressed: () {
-              context.read<ChatProvider>().clearChat();
-              Navigator.pop(ctx);
-            },
-            child: Text(l10n.chatClear,
-                style: const TextStyle(color: AppColors.errorText)),
-          ),
-        ],
-      ),
+    showClearChatDialog(
+      context,
+      title: l10n.settingsClearChat,
+      message: l10n.settingsClearChatMessage,
+      onConfirm: () => context.read<ChatProvider>().clearChat(),
     );
   }
 }
