@@ -224,8 +224,12 @@ class ModelManager implements DownloadApi {
   final Map<ModelTier, Future<void>> _activeDownloads =
       <ModelTier, Future<void>>{};
 
+  static Future<int?> _unknownFreeBytes(String path) async => null;
+  final Future<int?> Function(String path) _freeBytes;
+
   ModelManager._internal()
-      : _createService = _defaultLLMServiceFactory,
+      : _freeBytes = DeviceInfo.freeBytesAt,
+        _createService = _defaultLLMServiceFactory,
         _createHttpClient = HttpClient.new,
         _integrity = productionModelIntegrity,
         _deleteFile = _deletePathOnDisk,
@@ -242,7 +246,9 @@ class ModelManager implements DownloadApi {
     ModelIntegrityConfig? integrity,
     ModelFileDeleter? deleteFile,
     ModelHasher? hashFile,
-  })  : _createService = createService ?? _defaultLLMServiceFactory,
+    Future<int?> Function(String path)? freeBytes,
+  })  : _freeBytes = freeBytes ?? _unknownFreeBytes,
+        _createService = createService ?? _defaultLLMServiceFactory,
         _createHttpClient = httpClientFactory ?? HttpClient.new,
         _integrity = integrity ?? productionModelIntegrity,
         _deleteFile = deleteFile ?? _deletePathOnDisk,
