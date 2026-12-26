@@ -193,7 +193,10 @@ class ChatProvider extends ChangeNotifier {
     if (_messages.isEmpty) return;
     final last = _messages.last;
     if (last.isUser || !last.wasStopped) return;
-    await sendMessage('Continue');
+    // This is shown and sent as a user message, so use the app language.
+    await sendMessage(
+      _storage.getLanguage() == 'fr' ? 'Continue ta réponse.' : 'Continue',
+    );
   }
 
   /// [history] holds only the EARLIER turns; the newest user message is passed
