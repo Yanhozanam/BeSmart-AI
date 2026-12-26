@@ -133,4 +133,37 @@ void main() {
     final p = _build(context: 256, maxNew: 150, user: 'Hi');
     expect(p.contains('Hi'), isTrue);
   });
+
+  // Models use about one token for each digit or non-Latin character, and
+  // about two for an emoji, so counting 3 characters per token is not safe.
+  int tokens(String text) {
+    var thirds = 0;
+    for (final r in text.runes) {
+      if (r > 0xFFFF) {
+        thirds += 6;
+      } else if ((r >= 0x30 && r <= 0x39) || r > 0x24F) {
+        thirds += 3;
+      } else {
+        thirds += 1;
+      }
+    }
+    return (thirds / 3).ceil();
+  }
+
+  final heavy = <String, String>{
+    'digits': '1234567890' * 300,
+    'emoji': '🙂' * 1500,
+    'non-Latin': '数学' * 1500,
+  };
+  heavy.forEach((name, text) {
+    test('a long paste of $name still fits the model memory', () {
+      final p = _build(user: text);
+      expect(tokens(p) + 320 <= 1024, isTrue);
+    });
+  });
+
+  test('shortening never cuts an emoji in half', () {
+    final p = _build(user: 'a${'🙂' * 1500}');
+    expect(p.runes.any((r) => r >= 0xD800 && r <= 0xDFFF), isFalse);
+  });
 }
