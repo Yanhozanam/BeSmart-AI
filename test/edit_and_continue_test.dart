@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:provider/provider.dart';
 
 import 'package:be_smart_ai/config/model_config.dart';
@@ -53,6 +56,21 @@ Future<ChatProvider> _openChat(WidgetTester tester) async {
 }
 
 void main() {
+  late Directory tempDir;
+
+  setUpAll(() async {
+    tempDir = await Directory.systemTemp.createTemp('besmartai_edit');
+    PathProviderPlatform.instance = FakePathProvider(tempDir.path);
+  });
+
+  tearDownAll(() async {
+    try {
+      await tempDir.delete(recursive: true);
+    } on FileSystemException {
+      // Harmless for a temp dir.
+    }
+  });
+
   testWidgets('editing changes nothing until Send, and Cancel keeps all',
       (tester) async {
     final chat = await _openChat(tester);
