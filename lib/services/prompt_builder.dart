@@ -46,21 +46,21 @@ class PromptBuilder {
       budget = maxPromptChars < _minPromptChars ? _minPromptChars : maxPromptChars;
     }
 
-    var remaining = budget - systemPrompt.length - (_turnOverheadChars * 2);
+    var remaining = budget - cost(systemPrompt) - (_turnOverheadChars * 2);
     if (remaining < 100) remaining = 100;
 
     // 1. The newest message always goes in (shortened if it is huge).
     final user = fitText(userMessage.trim(), remaining);
-    remaining -= user.length;
+    remaining -= cost(user);
 
     // 2. Fill what is left with the most recent earlier turns.
     final picked = <ChatTurn>[];
     for (final turn in history.reversed) {
       final text = turn.text.trim();
       if (text.isEmpty) continue;
-      final cost = text.length + _turnOverheadChars;
-      if (cost > remaining) break;
-      remaining -= cost;
+      final turnCost = cost(text) + _turnOverheadChars;
+      if (turnCost > remaining) break;
+      remaining -= turnCost;
       picked.add(ChatTurn(isUser: turn.isUser, text: text));
     }
     final turns = picked.reversed.toList();
@@ -84,17 +84,45 @@ class PromptBuilder {
     return chars < _minPromptChars ? _minPromptChars : chars;
   }
 
-  /// Shortens [text] to at most [maxChars] by keeping its beginning and its end
-  /// (usually the question is at one of them) and marking the cut.
-  static String fitText(String text, int maxChars) {
-    if (text.length <= maxChars) return text;
-    if (maxChars <= _cutMark.length + 10) return text.substring(0, maxChars);
-    final keep = maxChars - _cutMark.length;
-    final head = (keep * 0.6).floor();
-    final tail = keep - head;
-    return text.substring(0, head) +
+  /// Size of [text] in budget units ([charsPerToken] units = one token).
+  /// Letters of Latin languages cost 1. Digits and other scripts cost a whole
+  /// token each, and emoji two, because models split them that finely.
+  static int cost(String text) {
+    var total = 0;
+    for (final rune in text.runes) {
+      total += _runeCost(rune);
+    }
+    return total;
+  }
+
+  static int _runeCost(int rune) {
+    if (rune > 0xFFFF) return charsPerToken * 2;
+    if ((rune >= 0x30 && rune <= 0x39) || rune > 0x24F) return charsPerToken;
+    return 1;
+  }
+
+  /// Shortens [text] to a cost of at most [maxCost] by keeping its beginning
+  /// and end. Works on whole characters, so an emoji is never cut in half.
+  static String fitText(String text, int maxCost) {
+    if (cost(text) <= maxCost) return text;
+    final runes = text.runes.toList();
+    var keep = maxCost - cost(_cutMark);
+    if (keep < 0) keep = 0;
+    var headLeft = (keep * 0.6).floor();
+    var tailLeft = keep - headLeft;
+    var head = 0;
+    while (head < runes.length && _runeCost(runes[head]) <= headLeft) {
+      headLeft -= _runeCost(runes[head]);
+      head++;
+    }
+    var tail = runes.length;
+    while (tail > head && _runeCost(runes[tail - 1]) <= tailLeft) {
+      tailLeft -= _runeCost(runes[tail - 1]);
+      tail--;
+    }
+    return String.fromCharCodes(runes.sublist(0, head)) +
         _cutMark +
-        text.substring(text.length - tail);
+        String.fromCharCodes(runes.sublist(tail));
   }
 
   static String _chatml(String system, List<ChatTurn> turns) {
