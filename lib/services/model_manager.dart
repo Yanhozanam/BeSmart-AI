@@ -225,6 +225,7 @@ class ModelManager implements DownloadApi {
       <ModelTier, Future<void>>{};
 
   static Future<int?> _unknownFreeBytes(String path) async => null;
+  // ignore: unused_field
   final Future<int?> Function(String path) _freeBytes;
 
   ModelManager._internal()
