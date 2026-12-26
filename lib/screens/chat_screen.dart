@@ -88,7 +88,9 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _onNewChat() {
-    _provider.clearChat();
+    // Starting over deletes the history, so ask first.
+    if (_provider.messages.isEmpty) return;
+    _confirmClearChat();
   }
 
   void _confirmClearChat() {
