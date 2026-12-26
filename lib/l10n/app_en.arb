@@ -676,5 +676,6 @@
     }
   },
   "chatSend": "Send",
-  "chatModelLoading": "Loading the model…"
+  "chatModelLoading": "Loading the model…",
+  "chatEditing": "Editing your message"
 }

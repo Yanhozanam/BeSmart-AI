@@ -698,5 +698,9 @@
   "chatModelLoading": "Chargement du modèle…",
   "@chatModelLoading": {
     "description": "Drafted by agent, needs native review."
+  },
+  "chatEditing": "Modification de votre message",
+  "@chatEditing": {
+    "description": "Drafted by agent, needs native review."
   }
 }

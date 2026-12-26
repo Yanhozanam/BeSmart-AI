@@ -79,12 +79,29 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  /// The message being edited. Nothing is changed until Send.
+  String? _editingId;
+
   void _onSend() {
     final text = _controller.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _provider.isGenerating) return;
     _controller.clear();
     _focusNode.unfocus();
+    final editingId = _editingId;
+    if (editingId != null) {
+      setState(() => _editingId = null);
+      final index = _provider.messages.indexWhere((m) => m.id == editingId);
+      if (index >= 0) {
+        _provider.editMessage(index, text);
+        return;
+      }
+    }
     _provider.sendMessage(text);
+  }
+
+  void _cancelEdit() {
+    _controller.clear();
+    setState(() => _editingId = null);
   }
 
   void _onNewChat() {
@@ -261,13 +278,13 @@ class _ChatScreenState extends State<ChatScreen> {
                                 : null,
                             onEdit: msg.isUser
                                 ? () {
+                                    setState(() => _editingId = msg.id);
                                     _controller.text = msg.content;
                                     _controller.selection =
                                         TextSelection.fromPosition(
                                       TextPosition(offset: msg.content.length),
                                     );
                                     _focusNode.requestFocus();
-                                    _provider.deleteMessage(index);
                                   }
                                 : null,
                             onDelete: msg.isUser
@@ -366,7 +383,7 @@ class _ChatScreenState extends State<ChatScreen> {
       valueListenable: context.read<ModelProvider>().loading,
       builder: (context, loadingModel, _) => Consumer<ChatProvider>(
         builder: (context, provider, _) {
-          return Composer(
+          final composer = Composer(
             controller: _controller,
             focusNode: _focusNode,
             generating: provider.state == ChatState.loading,
@@ -375,6 +392,31 @@ class _ChatScreenState extends State<ChatScreen> {
                 : null,
             onSend: _onSend,
             onStop: () => _provider.cancelGeneration(),
+          );
+          if (_editingId == null) return composer;
+          final l10n = AppLocalizations.of(context)!;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.chatEditing,
+                        style: const TextStyle(color: AppTokens.cTextMuted),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _cancelEdit,
+                      child: Text(l10n.chatCancel),
+                    ),
+                  ],
+                ),
+              ),
+              composer,
+            ],
           );
         },
       ),

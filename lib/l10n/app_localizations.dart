@@ -1024,6 +1024,9 @@ abstract class AppLocalizations {
 
   /// Loading the model…
   String get chatModelLoading;
+
+  /// Editing your message
+  String get chatEditing;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
