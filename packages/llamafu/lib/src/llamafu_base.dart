@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:ffi/ffi.dart';
 import 'llamafu_bindings.dart' as bindings;
+import 'utf8_assembler.dart';
 
 /// Draws the seed for one inference request.
 ///
@@ -466,6 +467,7 @@ class Llamafu {
 
       outToken = malloc<Pointer<Utf8>>();
       outCompleted = malloc<Bool>();
+      final assembler = Utf8Assembler();
 
       while (true) {
         // A paused consumer must not make the Dart side buffer without limit.
@@ -482,9 +484,15 @@ class Llamafu {
 
         final tokenPtr = outToken.value;
         if (tokenPtr != nullptr) {
-          final token = tokenPtr.toDartString();
+          // Read raw bytes: a piece can end in the middle of a character.
+          final bytes = tokenPtr.cast<Uint8>();
+          var length = 0;
+          while (bytes[length] != 0) {
+            length++;
+          }
+          final token = assembler.add(bytes.asTypedList(length));
           _bind.llamafuFreeString(tokenPtr);
-          controller.add(token);
+          if (token.isNotEmpty) controller.add(token);
         }
 
         if (outCompleted.value) {
@@ -513,6 +521,8 @@ class Llamafu {
           await Future.delayed(const Duration(milliseconds: 10));
         }
       }
+      final rest = assembler.flush();
+      if (rest.isNotEmpty) controller.add(rest);
     } catch (e) {
       // Ensure this generation's native worker is asked to stop before the
       // next generation starts. Do not advance the epoch here: a queued
