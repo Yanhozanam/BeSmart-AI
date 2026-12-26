@@ -594,11 +594,11 @@ class ModelManager implements DownloadApi {
 
         try {
           // A silent server raises TimeoutException; Cancel wins at any time.
-          final chunks = StreamIterator(response.timeout(downloadIdleTimeout));
+          final chunks = StreamIterator(response);
           try {
             while (await Future.any<bool>([
               chunks.moveNext(),
-              _cancelSignal!.future.then((_) => false),
+              
             ])) {
               if (_downloadCanceled) {
                 break;
