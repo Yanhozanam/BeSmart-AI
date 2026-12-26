@@ -260,6 +260,9 @@ class ModelManager implements DownloadApi {
   LLMService _service = const _UnavailableLLMService();
   ModelInfo _info = const ModelInfo();
   String _modelDirPath = '';
+  /// Longest silence from the server before a download is given up.
+  Duration downloadIdleTimeout = const Duration(seconds: 60);
+
   bool _downloadCanceled = false;
   bool _verifyCanceled = false;
   ModelTier? _loadedTier;
