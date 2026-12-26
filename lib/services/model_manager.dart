@@ -264,6 +264,10 @@ class ModelManager implements DownloadApi {
   Duration downloadIdleTimeout = const Duration(seconds: 60);
 
   bool _downloadCanceled = false;
+
+  /// Completed by [cancelDownload], so Cancel works while no data arrives.
+  Completer<void>? _cancelSignal;
+  HttpClient? _activeClient;
   bool _verifyCanceled = false;
   ModelTier? _loadedTier;
 
@@ -473,6 +477,7 @@ class ModelManager implements DownloadApi {
     required ModelTier tier,
   }) async {
     _downloadCanceled = false;
+    _cancelSignal = Completer<void>();
     _pendingDownloadTier = null;
     _info = _info.copyWith(tier: tier);
     _updateStatus(ModelInfo(
@@ -539,13 +544,16 @@ class ModelManager implements DownloadApi {
 
         final client = _createHttpClient();
         client.connectionTimeout = const Duration(seconds: 30);
-        final request = await client.getUrl(
+        _activeClient = client;
+        final request = await client
+            .getUrl(
           Uri.parse(ModelConfig.downloadUrlForTier(tier)),
-        );
+        )
+            .timeout(downloadIdleTimeout);
         if (startByte > 0) {
           request.headers.set('Range', 'bytes=$startByte-');
         }
-        final response = await request.close();
+        final response = await request.close().timeout(downloadIdleTimeout);
 
         if (response.statusCode != 200 && response.statusCode != 206) {
           await response.drain<void>().catchError((Object _) {});
@@ -585,23 +593,35 @@ class ModelManager implements DownloadApi {
         );
 
         try {
-          await for (final chunk in response) {
-            if (_downloadCanceled) {
-              break;
+          // A silent server raises TimeoutException; Cancel wins at any time.
+          final chunks = StreamIterator(response.timeout(downloadIdleTimeout));
+          try {
+            while (await Future.any<bool>([
+              chunks.moveNext(),
+              _cancelSignal!.future.then((_) => false),
+            ])) {
+              if (_downloadCanceled) {
+                break;
+              }
+              final chunk = chunks.current;
+              sink.add(chunk);
+              receivedBytes += chunk.length;
+              final progress = (receivedBytes / totalBytes).clamp(0.0, 1.0);
+              _updateStatus(ModelInfo(
+                status: ModelStatus.downloading,
+                displayName: ModelConfig.modelNameForTier(tier),
+                progress: progress,
+                tier: tier,
+              ));
+              onProgress?.call(progress, receivedBytes, totalBytes);
             }
-            sink.add(chunk);
-            receivedBytes += chunk.length;
-            final progress = (receivedBytes / totalBytes).clamp(0.0, 1.0);
-            _updateStatus(ModelInfo(
-              status: ModelStatus.downloading,
-              displayName: ModelConfig.modelNameForTier(tier),
-              progress: progress,
-              tier: tier,
-            ));
-            onProgress?.call(progress, receivedBytes, totalBytes);
+          } finally {
+            // Not awaited: a silent stream may never finish cancelling.
+            unawaited(chunks.cancel());
           }
         } finally {
           await sink.close();
+          client.close();
         }
 
         if (_downloadCanceled) {
@@ -644,6 +664,15 @@ class ModelManager implements DownloadApi {
         'The server did not provide a usable resume or full download',
       );
     } catch (e) {
+      if (_downloadCanceled) {
+        // Closing the connection raises an error; that is still a cancel.
+        _updateStatus(ModelInfo(
+          status: ModelStatus.missing,
+          displayName: ModelConfig.modelNameForTier(tier),
+          tier: tier,
+        ));
+        return;
+      }
       _updateStatus(ModelInfo(
         status: ModelStatus.error,
         displayName: ModelConfig.modelNameForTier(tier),
@@ -836,6 +865,9 @@ class ModelManager implements DownloadApi {
   @override
   Future<void> cancelDownload() async {
     _downloadCanceled = true;
+    final signal = _cancelSignal;
+    if (signal != null && !signal.isCompleted) signal.complete();
+    _activeClient?.close(force: true);
     try {
       final partial = File(_partialModelPath);
       if (await partial.exists()) {

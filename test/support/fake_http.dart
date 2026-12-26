@@ -15,6 +15,9 @@ class FakeHttpClient implements HttpClient {
   Duration? connectionTimeout;
 
   @override
+  void close({bool force = false}) {}
+
+  @override
   Future<HttpClientRequest> getUrl(Uri url) async =>
       FakeHttpClientRequest(_respond, url);
 
