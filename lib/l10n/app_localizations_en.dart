@@ -522,4 +522,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatEditing => 'Editing your message';
+
+  @override
+  String get downloadLowStorage => 'Not enough free storage. Free some space, then tap Retry.';
 }

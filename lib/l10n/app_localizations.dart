@@ -1027,6 +1027,9 @@ abstract class AppLocalizations {
 
   /// Editing your message
   String get chatEditing;
+
+  /// Not enough free storage
+  String get downloadLowStorage;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

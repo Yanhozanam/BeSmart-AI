@@ -677,5 +677,6 @@
   },
   "chatSend": "Send",
   "chatModelLoading": "Loading the model…",
-  "chatEditing": "Editing your message"
+  "chatEditing": "Editing your message",
+  "downloadLowStorage": "Not enough free storage. Free some space, then tap Retry."
 }

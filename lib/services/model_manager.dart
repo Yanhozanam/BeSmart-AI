@@ -224,8 +224,11 @@ class ModelManager implements DownloadApi {
   final Map<ModelTier, Future<void>> _activeDownloads =
       <ModelTier, Future<void>>{};
 
+  /// Marks a download refused for lack of space (the screen translates it).
+  static const String lowStorageCode = 'low_storage';
+  static const int _spaceMargin = 100 * 1000 * 1000;
+
   static Future<int?> _unknownFreeBytes(String path) async => null;
-  // ignore: unused_field
   final Future<int?> Function(String path) _freeBytes;
 
   ModelManager._internal()
@@ -547,6 +550,14 @@ class ModelManager implements DownloadApi {
           }
           startByte = 0;
           restartFromZero = false;
+        }
+
+        // Check space first, so a download cannot fail near its end.
+        // Unknown free space (null) does not block.
+        final free = await _freeBytes(partialFile.parent.path);
+        final needed = _integrity.sizeForTier(tier) - startByte + _spaceMargin;
+        if (free != null && free < needed) {
+          throw Exception('$lowStorageCode: $free bytes free, $needed needed');
         }
 
         final client = _createHttpClient();

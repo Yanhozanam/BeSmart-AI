@@ -702,5 +702,9 @@
   "chatEditing": "Modification de votre message",
   "@chatEditing": {
     "description": "Drafted by agent, needs native review."
+  },
+  "downloadLowStorage": "Espace de stockage insuffisant. Libérez de la place, puis touchez Réessayer.",
+  "@downloadLowStorage": {
+    "description": "Drafted by agent, needs native review."
   }
 }

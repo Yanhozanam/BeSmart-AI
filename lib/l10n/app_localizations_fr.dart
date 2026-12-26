@@ -522,4 +522,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get chatEditing => 'Modification de votre message';
+
+  @override
+  String get downloadLowStorage => 'Espace de stockage insuffisant. Libérez de la place, puis touchez Réessayer.';
 }

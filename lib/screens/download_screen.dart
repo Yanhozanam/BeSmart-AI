@@ -243,6 +243,13 @@ class _DownloadScreenState extends State<DownloadScreen> {
         style: const TextStyle(fontSize: 14, color: AppTokens.cTextMuted),
       );
     }
+    if (state.hasError && state.errorMessage.contains('low_storage')) {
+      return Text(
+        AppLocalizations.of(context)!.downloadLowStorage,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 14, color: AppTokens.cTextMuted),
+      );
+    }
     if (state.hasError && state.isLoadError) {
       return Text(
         AppLocalizations.of(context)!.downloadLoadFailed,
